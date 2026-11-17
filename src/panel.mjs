@@ -157,26 +157,7 @@ function render() {
       .sort((a, b) => new Date(a.due) - new Date(b.due))[0];
     if (!visible && upcoming) week = startOfWeek(new Date(upcoming.due));
   }
-  const collisions = collisionDays(state.tasks, state.settings.dailyLimit);
-  const nextCollision = collisions[0];
-  const overdue = active.filter((t) => new Date(t.due) < now).length;
-  $('#workload-notice').hidden = !nextCollision && !overdue;
-  if (nextCollision) {
-    const when = dateFromKey(nextCollision.day);
-    const unplanned = nextCollision.tasks.some(
-      (task) => plannedMinutes(task.id, state.blocks) < task.estimateMinutes,
-    );
-    const advice = unplanned
-      ? 'Use Find time on each one. Work is placed on the open days before the deadline.'
-      : isExtension
-        ? 'Use Earlier on a work block if you want it sooner.'
-        : 'Drag a work block if you want it sooner.';
-    const showWeek = !isExtension && startOfWeek(when).getTime() !== week.getTime();
-    $('#workload-notice').innerHTML =
-      `<strong>A busy ${escape(when.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))}.</strong> ${nextCollision.tasks.length} deadlines, ${formatMinutes(nextCollision.minutes)} estimated effort on the same day. ${advice}${showWeek ? ` <button type="button" class="text-button" data-action="show-day" data-day="${escape(nextCollision.day)}">Show that week</button>` : ''}`;
-  } else if (overdue)
-    $('#workload-notice').textContent =
-      `${overdue} overdue assignment${overdue > 1 ? 's' : ''}. Update the deadline before finding new work time.`;
+  paintWorkloadNotice();
   const sorted = [...state.tasks].sort(
     (a, b) => Number(a.completed) - Number(b.completed) || new Date(a.due) - new Date(b.due),
   );
@@ -216,30 +197,44 @@ function render() {
     ? 'Plans stay local until you publish. Refresh after moving events in Google Calendar.'
     : 'Demo plans stay on this device. Nothing is sent to Google.';
   updateConnectionGuide();
-  $('#calendar-note').textContent = state.google.connected
-    ? 'Primary Google Calendar · use Refresh to pull changes.'
-    : 'Sample classes help make the demo realistic.';
-  const collisionButton = $('#collision-week');
-  if (collisionButton) {
-    collisionButton.hidden = !nextCollision;
-    if (nextCollision) {
-      collisionButton.dataset.day = nextCollision.day;
-      collisionButton.textContent = `Busy ${dateFromKey(nextCollision.day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-    }
-  }
-  $('#calendar-hint').textContent = state.blocks.some((block) => !block.googleEventId)
-    ? 'Drag a work block to another open time.'
-    : 'Time for life, too.';
-  if (!isExtension) renderCalendar();
+  renderCalendar();
   if (popover) renderPopover();
 }
+function paintWorkloadNotice() {
+  const now = new Date();
+  const active = state.tasks.filter((task) => !task.completed);
+  const nextCollision = collisionDays(state.tasks, state.settings.dailyLimit)[0];
+  const overdue = active.filter((task) => new Date(task.due) < now).length;
+  $('#workload-notice').hidden = !nextCollision && !overdue;
+  if (nextCollision) {
+    const when = dateFromKey(nextCollision.day);
+    const unplanned = nextCollision.tasks.some(
+      (task) => plannedMinutes(task.id, state.blocks) < task.estimateMinutes,
+    );
+    const advice = unplanned
+      ? 'Use Find time on each one. Work is spread across earlier open time, and the due day is used only when earlier days are full.'
+      : isExtension
+        ? 'Use Earlier on a work block if you want it sooner.'
+        : 'Drag a work block if you want it sooner.';
+    const showWeek = startOfWeek(when).getTime() !== week.getTime();
+    $('#workload-notice').innerHTML =
+      `<strong>A busy ${escape(when.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))}.</strong> ${nextCollision.tasks.length} deadlines, ${formatMinutes(nextCollision.minutes)} estimated effort on the same day. ${advice}${showWeek ? ` <button type="button" class="text-button" data-action="show-day" data-day="${escape(nextCollision.day)}">Show that week</button>` : ''}`;
+  } else if (overdue)
+    $('#workload-notice').textContent =
+      `${overdue} overdue assignment${overdue > 1 ? 's' : ''}. Update the deadline before finding new work time.`;
+}
 function renderCalendar() {
+  for (const root of document.querySelectorAll('[data-calendar-root]')) paintWeek(root);
+}
+function paintWeek(root) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const today = dayKey(new Date());
-  $('#week-title').textContent =
-    `${week.toLocaleDateString('en-US', { month: 'long' })} ${week.getFullYear()}`;
-  $('#week-subtitle').textContent =
-    `${dateLabel(week)} – ${dateLabel(days[6])} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+  const title = root.querySelector('[data-week-title]');
+  if (title)
+    title.textContent = `${week.toLocaleDateString('en-US', { month: 'long' })} ${week.getFullYear()}`;
+  const subtitle = root.querySelector('[data-week-subtitle]');
+  if (subtitle)
+    subtitle.textContent = `${dateLabel(week)} – ${dateLabel(days[6])} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   const mode = state.settings.visualMode;
   const busy = state.google.connected ? state.calendarEvents.filter((e) => !e.wac) : demoBusy(week);
   const events = [
@@ -260,8 +255,9 @@ function renderCalendar() {
           })
           .join('')}</div>`
       : '';
-  $('#calendar').innerHTML =
-    `<div class="week-head"><div></div>${days.map((day) => `<div class="day-heading ${dayKey(day) === today ? 'today' : ''}"><span>${day.toLocaleDateString('en-US', { weekday: 'short' })}</span><strong>${day.getDate()}</strong></div>`).join('')}</div>
+  const grid = root.querySelector('[data-calendar]');
+  if (grid)
+    grid.innerHTML = `<div class="week-head"><div></div>${days.map((day) => `<div class="day-heading ${dayKey(day) === today ? 'today' : ''}"><span>${day.toLocaleDateString('en-US', { weekday: 'short' })}</span><strong>${day.getDate()}</strong></div>`).join('')}</div>
     ${loadRow}<div class="week-deadlines"><div class="deadline-gutter">DUE</div>${days
       .map((day) => {
         const due = state.tasks.filter((t) => !t.completed && dayKey(t.due) === dayKey(day));
@@ -330,10 +326,29 @@ function renderCalendar() {
           .join('')}</div>`;
       })
       .join('')}</div>`;
+  const note = root.querySelector('[data-calendar-note]');
+  if (note)
+    note.textContent = state.google.connected
+      ? 'Primary Google Calendar · use Refresh to pull changes.'
+      : 'Sample classes help make the demo realistic.';
+  const hint = root.querySelector('[data-calendar-hint]');
+  if (hint)
+    hint.textContent = state.blocks.some((block) => !block.googleEventId)
+      ? 'Drag a work block to another open time.'
+      : 'Time for life, too.';
+  const busyButton = root.querySelector('[data-week-nav="busy"]');
+  const nextHit = collisions[0];
+  if (busyButton) {
+    busyButton.hidden = !nextHit;
+    if (nextHit) {
+      busyButton.dataset.day = nextHit.day;
+      busyButton.textContent = `Busy ${dateFromKey(nextHit.day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    }
+  }
 }
 function setTab(tab, focus = false) {
   activeTab = tab;
-  for (const name of ['tasks', 'plan']) {
+  for (const name of ['tasks', 'plan', 'calendar']) {
     const selected = tab === name;
     const button = $(`#${name}-tab`);
     button.setAttribute('aria-selected', selected);
@@ -341,6 +356,7 @@ function setTab(tab, focus = false) {
   }
   $('#task-list').hidden = tab !== 'tasks';
   $('#plan-list').hidden = tab !== 'plan';
+  $('#calendar-panel').hidden = tab !== 'calendar';
   if (focus) $(`#${tab}-tab`).focus();
 }
 function updateEstimate() {
@@ -616,7 +632,9 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'show-day') {
     week = startOfWeek(dateFromKey(button.dataset.day));
+    setTab('calendar');
     renderCalendar();
+    paintWorkloadNotice();
     return;
   }
   if (action === 'earlier') {
@@ -898,20 +916,20 @@ $('#display-modes').addEventListener('click', (event) => {
 });
 $('#tasks-tab').addEventListener('click', () => setTab('tasks'));
 $('#plan-tab').addEventListener('click', () => setTab('plan'));
+$('#calendar-tab').addEventListener('click', () => setTab('calendar'));
 $('.tabs').addEventListener('keydown', (event) => {
-  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-    event.preventDefault();
-    setTab(
-      event.key === 'Home'
-        ? 'tasks'
-        : event.key === 'End'
-          ? 'plan'
-          : activeTab === 'tasks'
-            ? 'plan'
-            : 'tasks',
-      true,
-    );
-  }
+  const order = ['tasks', 'plan', 'calendar'];
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const index = Math.max(0, order.indexOf(activeTab));
+  setTab(
+    event.key === 'Home'
+      ? 'tasks'
+      : event.key === 'End'
+        ? 'calendar'
+        : order[(index + (event.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length],
+    true,
+  );
 });
 $('#close-popover').addEventListener('click', () => closePopover());
 document.addEventListener('keydown', (event) => {
@@ -936,11 +954,18 @@ $('#popover-earlier').addEventListener('click', (event) => {
     toast('Moved to an earlier open time.');
   });
 });
-$('#collision-week').addEventListener('click', () => {
-  const day = $('#collision-week').dataset.day;
-  if (!day) return;
-  week = startOfWeek(dateFromKey(day));
+document.addEventListener('click', (event) => {
+  const nav = event.target.closest('[data-week-nav]');
+  if (!nav) return;
+  if (nav.dataset.weekNav === 'prev') week = addDays(week, -7);
+  else if (nav.dataset.weekNav === 'next') week = addDays(week, 7);
+  else if (nav.dataset.weekNav === 'today') week = startOfWeek(new Date());
+  else if (nav.dataset.weekNav === 'busy') {
+    if (!nav.dataset.day) return;
+    week = startOfWeek(dateFromKey(nav.dataset.day));
+  } else return;
   renderCalendar();
+  paintWorkloadNotice();
 });
 document.addEventListener('pointerdown', (event) => {
   const handle = event.target.closest('[data-drag-block]');
@@ -1051,12 +1076,22 @@ function renderPopover(anchor) {
   $('#popover-plan').hidden = task.completed || planned >= task.estimateMinutes;
   $('#popover-earlier').hidden = !block || Boolean(block.googleEventId);
   node.hidden = false;
+  const visible = (selector) => {
+    const nodes = [...document.querySelectorAll(selector)].filter(
+      (item) => item.getClientRects().length,
+    );
+    if (activeTab === 'calendar') {
+      const inPanel = nodes.find((item) => item.closest('#calendar-panel'));
+      if (inPanel) return inPanel;
+    }
+    return nodes.find((item) => item.closest('.calendar-pane')) || nodes[0];
+  };
   const target =
     anchor ||
     (popover.blockId
-      ? document.querySelector(`.calendar-event[data-block-id="${CSS.escape(popover.blockId)}"]`)
+      ? visible(`.calendar-event[data-block-id="${CSS.escape(popover.blockId)}"]`)
       : null) ||
-    document.querySelector(`[data-action="inspect"][data-id="${CSS.escape(task.id)}"]`);
+    visible(`[data-action="inspect"][data-id="${CSS.escape(task.id)}"]`);
   const margin = 8;
   const width = Math.min(320, window.innerWidth - margin * 2);
   node.style.width = `${width}px`;
@@ -1072,18 +1107,6 @@ function renderPopover(anchor) {
     node.style.top = `${Math.max(margin, flipped)}px`;
   }
 }
-$('#prev-week').addEventListener('click', () => {
-  week = addDays(week, -7);
-  renderCalendar();
-});
-$('#next-week').addEventListener('click', () => {
-  week = addDays(week, 7);
-  renderCalendar();
-});
-$('#today-button').addEventListener('click', () => {
-  week = startOfWeek(new Date());
-  renderCalendar();
-});
 $('#demo-button').addEventListener('click', () =>
   confirmAction(
     'Reload example assignments?',

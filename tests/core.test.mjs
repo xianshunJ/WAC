@@ -49,7 +49,7 @@ test('validates user input and keeps workload separate from urgency', () => {
   assert.equal(task({ estimateMinutes: 30, effort: 'high' }).effort, 'high');
   assert.equal(tierFor(180), 'medium');
 });
-test('plans the open days just before a distant deadline', () => {
+test('spreads a distant deadline across earlier open days', () => {
   const result = planTask(
     task({ due: '2026-12-10T23:00:00', estimateMinutes: 180 }),
     [],
@@ -57,8 +57,12 @@ test('plans the open days just before a distant deadline', () => {
     settings,
     new Date('2026-11-09T17:00:00'),
   );
+  assert.equal(result.blocks.length, 3);
   assert.equal(result.unscheduledMinutes, 0);
-  assert.ok(result.blocks.every((block) => dayKey(block.start) === '2026-12-09'));
+  assert.deepEqual(
+    result.blocks.map((block) => dayKey(block.start)),
+    ['2026-11-09', '2026-11-10', '2026-11-11'],
+  );
 });
 test('finds future work blocks, avoids appointments and respects breaks', () => {
   const busy = [{ start: '2026-10-29T09:00:00', end: '2026-10-29T11:00:00' }];
@@ -73,7 +77,8 @@ test('finds future work blocks, avoids appointments and respects breaks', () => 
     assert.ok(new Date(b.end) <= new Date(task().due));
     assert.ok(!busy.some((e) => overlaps(b, e, settings.breakMinutes)));
   }
-  assert.equal(result.blocks[0].start, new Date('2026-10-29T11:15:00').toISOString());
+  assert.equal(result.blocks[0].start, new Date('2026-10-28T09:00:00').toISOString());
+  assert.ok(result.blocks.some((block) => dayKey(block.start) !== '2026-10-29'));
   assert.doesNotThrow(() => validatePlan(task(), result.blocks, [], busy, settings, now));
 });
 test('deducts existing planned time and applies daily work cap', () => {

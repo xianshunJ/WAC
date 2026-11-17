@@ -25,8 +25,8 @@ browser tests; they are excluded from the store package.
 2. The bridge sends a message to the background controller.
 3. The controller validates and serializes changes, then saves `wacState` in `chrome.storage.local`.
 4. Find time produces a proposal using the remaining estimate, preferences, deadlines, and busy
-   time. Blocks sit on the open days just before the deadline. The due day is used only when earlier
-   days cannot hold the work.
+   time. Blocks are spread across earlier open time. The due day is used only when earlier days are
+   full.
 5. Saving a proposal revalidates it against current state. Saving keeps it local.
 6. Publishing is a separate user-confirmed operation. It checks current Google availability and
    creates events on the primary calendar. Each assignment can override the default reminder count.

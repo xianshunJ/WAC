@@ -79,10 +79,10 @@ button:active:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 38px;
+  padding: 0 30px;
   background: #fcfcf9;
   border-bottom: 1px solid var(--line);
-  gap: 14px;
+  gap: 8px;
 }
 .brand {
   display: flex;
@@ -125,7 +125,8 @@ button:active:not(:disabled) {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+  min-width: 0;
 }
 .status {
   display: flex;
@@ -167,7 +168,7 @@ button:active:not(:disabled) {
   margin: auto;
   display: grid;
   grid-template-columns: minmax(500px, 1.45fr) minmax(390px, 1fr);
-  min-height: calc(100vh - 88px);
+  min-height: 100vh;
 }
 .calendar-pane {
   padding: 37px 35px 25px;
@@ -505,15 +506,24 @@ button:active:not(:disabled) {
   white-space: nowrap;
 }
 .task-pane {
-  padding: 40px 30px 20px;
+  --pane-x: 30px;
+  --pane-top: 40px;
+  --pane-bottom: 20px;
+  padding: 0 var(--pane-x) var(--pane-bottom);
   min-width: 0;
   background: #fcfcf9;
+}
+.task-pane > .app-header {
+  margin-left: calc(var(--pane-x) * -1);
+  margin-right: calc(var(--pane-x) * -1);
+  min-width: 0;
 }
 .planner-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  margin-top: var(--pane-top, 40px);
 }
 .planner-heading h2 {
   font:
@@ -646,12 +656,25 @@ button:active:not(:disabled) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 21px 0 13px;
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 15px;
+  min-width: 0;
+}
+.panel-calendar {
+  min-width: 0;
+  overflow-x: auto;
+}
+.panel-calendar .week-calendar {
+  min-width: 640px;
+}
+.panel-calendar .week-body {
+  height: 320px;
 }
 .tabs button {
   font-size: 12px;
@@ -1236,11 +1259,16 @@ code {
   pointer-events: none;
 }
 @media (min-width: 1450px) {
+  .app-header {
+    padding: 0 40px;
+  }
   .calendar-pane {
     padding: 42px 50px 30px;
   }
   .task-pane {
-    padding: 45px 40px 25px;
+    --pane-x: 40px;
+    --pane-top: 45px;
+    --pane-bottom: 25px;
   }
   .intro {
     padding-bottom: 40px;
@@ -1256,6 +1284,9 @@ code {
   }
 }
 @media (max-width: 1050px) and (min-width: 850px) {
+  .app-header {
+    padding: 0 20px;
+  }
   .workspace {
     grid-template-columns: minmax(420px, 1.25fr) minmax(360px, 1fr);
   }
@@ -1263,7 +1294,9 @@ code {
     padding: 30px 20px;
   }
   .task-pane {
-    padding: 32px 20px;
+    --pane-x: 20px;
+    --pane-top: 32px;
+    --pane-bottom: 32px;
   }
   .planner-heading h2 {
     font-size: 21px;
@@ -1308,18 +1341,20 @@ code {
   .workspace {
     display: flex;
     flex-direction: column;
-    min-height: calc(100vh - 70px);
+    min-height: 100vh;
   }
   .calendar-pane {
     display: none;
   }
   .task-pane {
     border: 0;
-    padding: 26px 20px 18px;
+    --pane-x: 20px;
+    --pane-top: 26px;
+    --pane-bottom: 18px;
     width: 100%;
     max-width: 680px;
     margin: 0 auto;
-    min-height: calc(100vh - 70px);
+    min-height: 100vh;
   }
   .planner-heading h2 {
     font-size: 24px;
@@ -1391,7 +1426,9 @@ code {
 }
 @media (max-width: 380px) {
   .task-pane {
-    padding: 24px 14px 16px;
+    --pane-x: 14px;
+    --pane-top: 24px;
+    --pane-bottom: 16px;
   }
   .app-header {
     padding: 0 14px;
@@ -1469,12 +1506,7 @@ code {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  min-height: calc(100vh - 88px);
-}
-@media (max-width: 849px) {
-  .extension-panel .task-pane {
-    min-height: calc(100vh - 70px);
-  }
+  min-height: 100vh;
 }
 .profile-intro {
   font-size: 12px;

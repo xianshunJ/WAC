@@ -10,27 +10,8 @@
     <script type="module" src="src/panel.mjs"></script>
   </head>
   <body>
-    <header class="app-header">
-      <a class="brand" href="sidepanel.html" aria-label="WAC home"
-        ><span class="brand-icon" aria-hidden="true">w<span>+</span></span
-        ><span>WAC<small>WORKLOAD AWARE CALENDAR</small></span></a
-      >
-      <div class="header-actions">
-        <span id="connection-status" class="status"><i></i> Demo workspace</span
-        ><button
-          class="icon-button"
-          id="expand-button"
-          title="Open Google Calendar"
-          aria-label="Open Google Calendar"
-        >
-          ↗</button
-        ><button class="icon-button" id="settings-button" title="Settings" aria-label="Settings">
-          ⚙
-        </button>
-      </div>
-    </header>
     <div class="workspace">
-      <section class="calendar-pane" aria-label="Week calendar">
+      <section class="calendar-pane" data-calendar-root aria-label="Week calendar">
         <div class="intro">
           <p class="eyebrow">A LITTLE CLARITY GOES A LONG WAY</p>
           <h1>Make room for<br />your <em>whole</em> week.</h1>
@@ -39,14 +20,29 @@
         </div>
         <div class="calendar-toolbar">
           <div>
-            <h2 id="week-title">Your week</h2>
-            <span id="week-subtitle" class="muted"></span>
+            <h2 id="week-title" data-week-title>Your week</h2>
+            <span id="week-subtitle" data-week-subtitle class="muted"></span>
           </div>
           <div class="week-navigation">
-            <button class="icon-button" id="prev-week" aria-label="Previous week">‹</button
-            ><button class="small-button" id="today-button">Today</button
-            ><button class="small-button" id="collision-week" type="button" hidden>Busy week</button
-            ><button class="icon-button" id="next-week" aria-label="Next week">›</button>
+            <button
+              class="icon-button"
+              id="prev-week"
+              data-week-nav="prev"
+              aria-label="Previous week"
+            >
+              ‹</button
+            ><button class="small-button" id="today-button" data-week-nav="today">Today</button
+            ><button
+              class="small-button"
+              id="collision-week"
+              data-week-nav="busy"
+              type="button"
+              hidden
+            >
+              Busy week</button
+            ><button class="icon-button" id="next-week" data-week-nav="next" aria-label="Next week">
+              ›
+            </button>
           </div>
         </div>
         <div class="calendar-key">
@@ -54,13 +50,40 @@
           ><span><i class="key-dot teal"></i> Work blocks</span
           ><span><i class="key-dot gray"></i> Existing plans</span>
         </div>
-        <div id="calendar" class="week-calendar"></div>
+        <div id="calendar" data-calendar class="week-calendar"></div>
         <div class="calendar-footer">
-          <span id="calendar-note">Sample classes help make the demo realistic.</span
-          ><span id="calendar-hint">Time for life, too. <span aria-hidden="true">↗</span></span>
+          <span id="calendar-note" data-calendar-note
+            >Sample classes help make the demo realistic.</span
+          ><span id="calendar-hint" data-calendar-hint
+            >Time for life, too. <span aria-hidden="true">↗</span></span
+          >
         </div>
       </section>
       <aside class="task-pane" aria-label="Workload planner">
+        <header class="app-header">
+          <a class="brand" href="sidepanel.html" aria-label="WAC home"
+            ><span class="brand-icon" aria-hidden="true">w<span>+</span></span
+            ><span>WAC<small>WORKLOAD AWARE CALENDAR</small></span></a
+          >
+          <div class="header-actions">
+            <span id="connection-status" class="status"><i></i> Demo workspace</span
+            ><button
+              class="icon-button"
+              id="expand-button"
+              title="Open Google Calendar"
+              aria-label="Open Google Calendar"
+            >
+              ↗</button
+            ><button
+              class="icon-button"
+              id="settings-button"
+              title="Settings"
+              aria-label="Settings"
+            >
+              ⚙
+            </button>
+          </div>
+        </header>
         <section class="planner-heading">
           <div>
             <p class="eyebrow">YOUR WORKLOAD, IN PERSPECTIVE</p>
@@ -94,7 +117,15 @@
               aria-controls="plan-list"
               tabindex="-1"
             >
-              Work blocks <span id="block-count">0</span>
+              Work blocks <span id="block-count">0</span></button
+            ><button
+              id="calendar-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="calendar-panel"
+              tabindex="-1"
+            >
+              Calendar
             </button>
           </div>
           <button class="text-button" id="demo-button">Load examples ↺</button>
@@ -112,6 +143,52 @@
           aria-labelledby="plan-tab"
           hidden
         ></section>
+        <section
+          id="calendar-panel"
+          class="panel-calendar"
+          role="tabpanel"
+          aria-labelledby="calendar-tab"
+          hidden
+        >
+          <div data-calendar-root>
+            <div class="calendar-toolbar">
+              <div>
+                <h2 data-week-title>Your week</h2>
+                <span data-week-subtitle class="muted"></span>
+              </div>
+              <div class="week-navigation">
+                <button
+                  class="icon-button"
+                  data-week-nav="prev"
+                  type="button"
+                  aria-label="Previous week"
+                >
+                  ‹</button
+                ><button class="small-button" data-week-nav="today" type="button">Today</button
+                ><button class="small-button" data-week-nav="busy" type="button" hidden>
+                  Busy week</button
+                ><button
+                  class="icon-button"
+                  data-week-nav="next"
+                  type="button"
+                  aria-label="Next week"
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+            <div class="calendar-key">
+              <span><i class="key-dot purple"></i> Assignments</span
+              ><span><i class="key-dot teal"></i> Work blocks</span
+              ><span><i class="key-dot gray"></i> Existing plans</span>
+            </div>
+            <div data-calendar class="week-calendar"></div>
+            <div class="calendar-footer">
+              <span data-calendar-note>Sample classes help make the demo realistic.</span
+              ><span data-calendar-hint>Time for life, too. <span aria-hidden="true">↗</span></span>
+            </div>
+          </div>
+        </section>
         <section class="google-card">
           <div class="google-card-title">
             <span class="google-icon" aria-hidden="true"></span>

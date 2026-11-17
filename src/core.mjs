@@ -300,17 +300,15 @@ export function planTask(task, blocks, busy, settings, now = new Date(), inputOp
     days.push(new Date(day));
   }
   const dueKey = dayKey(task.due);
-  // Sit the work on the open days just before it is due. Tomorrow is a last resort
-  // when the deadline is close, and the due day is used only if earlier days cannot hold it.
-  const ordered = [
-    ...days.filter((day) => dayKey(day) !== dueKey).reverse(),
-    ...days.filter((day) => dayKey(day) === dueKey),
-  ];
-  for (const day of ordered) {
-    if (next >= lengths.length) break;
-    let dailyUsed = blocks
-      .filter((b) => dayKey(b.start) === dayKey(day))
-      .reduce((s, b) => s + blockDuration(b), 0);
+  // Spread one block per pass across earlier open days. The due day is a last resort
+  // when those days are full or cannot take the next block.
+  const earlier = days.filter((day) => dayKey(day) !== dueKey);
+  const dueDays = days.filter((day) => dayKey(day) === dueKey);
+  const placeOn = (day, oneBlock) => {
+    let placed = 0;
+    let dailyUsed = [...blocks, ...proposal]
+      .filter((block) => dayKey(block.start) === dayKey(day))
+      .reduce((sum, block) => sum + blockDuration(block), 0);
     let cursor = Math.max(atHour(day, settings.workStart).getTime(), earliest.getTime());
     const end = Math.min(atHour(day, settings.workEnd).getTime(), last);
     while (cursor + 5 * 60000 <= end && next < lengths.length && dailyUsed < settings.dailyLimit) {
@@ -321,17 +319,32 @@ export function planTask(task, blocks, busy, settings, now = new Date(), inputOp
         start: new Date(cursor).toISOString(),
         end: new Date(cursor + duration * 60000).toISOString(),
       };
-      const conflict = [...blocks, ...proposal, ...busy].some((b) =>
-        overlaps(candidate, b, settings.breakMinutes),
+      const conflict = [...blocks, ...proposal, ...busy].some((block) =>
+        overlaps(candidate, block, settings.breakMinutes),
       );
       if (new Date(candidate.end).getTime() <= end && !conflict) {
         proposal.push(candidate);
         remaining -= duration;
         dailyUsed += duration;
         next++;
+        placed++;
         cursor += (duration + settings.breakMinutes) * 60000;
+        if (oneBlock) break;
       } else cursor += 5 * 60000;
     }
+    return placed;
+  };
+  let spreading = true;
+  while (next < lengths.length && spreading) {
+    spreading = false;
+    for (const day of earlier) {
+      if (next >= lengths.length) break;
+      if (placeOn(day, true) > 0) spreading = true;
+    }
+  }
+  for (const day of dueDays) {
+    if (next >= lengths.length) break;
+    placeOn(day, false);
   }
   return { blocks: proposal, unscheduledMinutes: remaining, requestedMinutes, options };
 }

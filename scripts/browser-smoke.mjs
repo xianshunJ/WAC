@@ -122,6 +122,11 @@ try {
   await page.locator('#toast').evaluate((el) => {
     el.hidden = true;
   });
+  await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
+  await page.waitForSelector('#calendar-panel .week-calendar');
+  assert.equal(await page.locator('#calendar-panel .week-calendar').isVisible(), true);
+  assert.equal(await page.locator('.calendar-pane .week-calendar').count(), 1);
+  await page.getByRole('tab', { name: /Assignments/ }).click();
   await page.screenshot({ path: `${artifactDir}/workspace-preview.png`, fullPage: true });
   await page.setViewportSize({ width: 380, height: 900 });
   await page.screenshot({ path: `${artifactDir}/sidepanel-preview.png`, fullPage: true });
@@ -202,6 +207,11 @@ try {
   await finishOnboarding(page);
   assert.equal(await page.locator('.task-card').count(), 4);
   assert.equal(await page.locator('.calendar-pane').isVisible(), false);
+  await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
+  await page.waitForSelector('#calendar-panel .week-calendar');
+  assert.equal(await page.locator('#calendar-panel .week-calendar').isVisible(), true);
+  assert.equal(await page.locator('.calendar-pane').isVisible(), false);
+  await page.getByRole('tab', { name: /Assignments/ }).click();
   assert.equal(await page.evaluate(() => chrome.runtime.id), id);
   assert.equal(
     (await page.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_STATE' }))).ok,
