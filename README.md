@@ -33,7 +33,7 @@ test users.
   deadline checks, and explicit partial-plan reporting.
 - Review local plans, check primary-calendar availability, and publish confirmed work blocks.
 - Add effort labels and optional stripes to WAC-created events using Off, Tags, and Patterns
-  controls. A collision banner marks a day whose deadlines exceed the daily work limit.
+  controls. A busy-day mark stays in WAC’s own week when deadlines exceed the daily work limit.
 - Open an estimate popover on a deadline or work block and override Low, Medium, or High in one
   click. Drag an unpublished work block to another open time, or use Earlier on the plan list. Find
   time places that work on the open days before the deadline.

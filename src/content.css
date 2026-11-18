@@ -1,21 +1,3 @@
-#wac-collision-banner {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 2147483646;
-  margin: 0;
-  padding: 8px 14px;
-  box-shadow: 0 1px 0 #8a6232;
-  background: #f6ecdc
-    repeating-linear-gradient(135deg, transparent 0 4px, rgba(0, 0, 0, 0.14) 4px 5px);
-  color: #5c3b16;
-  font:
-    600 13px/1.4 Arial,
-    sans-serif;
-  border-bottom: 2px solid #8a6232;
-  text-align: left;
-}
 .wac-event {
   overflow: visible !important;
 }

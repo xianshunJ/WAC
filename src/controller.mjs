@@ -16,7 +16,6 @@ import {
   overlaps,
   plannedMinutes,
   uid,
-  collisionDays,
   relocateBlock,
   earlierSlot,
   taskReminderCount,
@@ -70,11 +69,6 @@ export function createController({ load, save, google = null, now = () => new Da
               googleSummary,
             })),
           visualMode: state.settings.visualMode,
-          collisions: collisionDays(state.tasks, state.settings.dailyLimit).map((group) => ({
-            day: group.day,
-            count: group.tasks.length,
-            minutes: group.minutes,
-          })),
         };
       case 'SAVE_TASK': {
         const previous = message.id ? find(message.id) : null;

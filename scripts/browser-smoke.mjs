@@ -100,7 +100,7 @@ try {
   await page.locator('#settings-dialog .close-dialog').first().click();
   await page.getByRole('tab', { name: /Work blocks/ }).click();
   await page.getByRole('button', { name: 'Clear unpublished work blocks' }).click();
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear blocks', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('#block-count').textContent === '0');
   await page.getByRole('tab', { name: /Assignments/ }).click();
   // Plan two supplied tasks so the deliverable screenshot shows the central interaction.
@@ -117,7 +117,7 @@ try {
   }
   // Remove the injection-test task before making the clean preview.
   await taskCard.getByRole('button', { name: /Remove User test/ }).click();
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove assignment', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('.task-card').length === 4);
   await page.locator('#toast').evaluate((el) => {
     el.hidden = true;
@@ -153,6 +153,7 @@ try {
       tasks: [{ id: 't', effort: 'high', estimateMinutes: 180 }],
       blocks: [{ taskId: 't', googleEventId: 'a', googleSummary: 'WAC · CSCE 671 · Report' }],
       visualMode: 'patterns',
+      collisions: [{ day: '2026-11-18', count: 3, minutes: 240 }],
     };
     window.styleListeners = [];
     window.chrome = {
@@ -163,6 +164,7 @@ try {
   await stylePage.addScriptTag({ content: await readFile(`${root}/src/content.js`, 'utf8') });
   await stylePage.waitForSelector('.wac-effort-badge');
   assert.equal(await stylePage.locator('.wac-effort-badge').count(), 1);
+  assert.equal(await stylePage.locator('#wac-collision-banner').count(), 0);
   assert.equal(await stylePage.locator('[data-eventid=b]').getAttribute('class'), null);
   await stylePage.evaluate(() => {
     window.wacIndex.visualMode = 'off';

@@ -1,5 +1,5 @@
 (() => {
-  let index = { tasks: [], blocks: [], visualMode: 'off', collisions: [] };
+  let index = { tasks: [], blocks: [], visualMode: 'off' };
   let timer;
   let alive = true;
   const normalize = (value) =>
@@ -75,37 +75,6 @@
       node.append(badge);
       node.title = `${node.title ? `${node.title}\n` : ''}WAC: ${label} effort ${tag} · estimated total ${duration}`;
     });
-    paintBanner();
-  }
-  function paintBanner() {
-    const existing = document.getElementById('wac-collision-banner');
-    if (index.visualMode === 'off' || !index.collisions?.length) {
-      existing?.remove();
-      return;
-    }
-    const [first, ...rest] = index.collisions;
-    const [year, month, day] = String(first.day).split('-').map(Number);
-    const when = new Date(year, (month || 1) - 1, day || 1).toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'short',
-      day: 'numeric',
-    });
-    const minutes = Number(first.minutes) || 0;
-    const duration =
-      minutes < 60
-        ? `${minutes}m`
-        : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
-    const extra = rest.length
-      ? ` ${rest.length} more collision day${rest.length === 1 ? '' : 's'}.`
-      : '';
-    const text = `WAC · ${when}: ${first.count} deadlines, ${duration}. Move work to an earlier day.${extra}`;
-    if (existing?.textContent === text) return;
-    existing?.remove();
-    const bar = document.createElement('div');
-    bar.id = 'wac-collision-banner';
-    bar.setAttribute('role', 'status');
-    bar.textContent = text;
-    (document.body || document.documentElement).prepend(bar);
   }
   const schedule = () => {
     clearTimeout(timer);
@@ -139,7 +108,6 @@
             node.nodeType === 1 &&
             (node.classList?.contains('wac-effort-badge') ||
               node.classList?.contains('wac-estimate-choice') ||
-              node.id === 'wac-collision-banner' ||
               node.id === 'wac-estimate-popover')
           ),
       );
@@ -217,5 +185,6 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.wacState) refresh();
   });
+  document.getElementById('wac-collision-banner')?.remove();
   refresh();
 })();

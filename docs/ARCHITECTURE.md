@@ -31,7 +31,9 @@ browser tests; they are excluded from the store package.
 6. Publishing is a separate user-confirmed operation. It checks current Google availability and
    creates events on the primary calendar. Each assignment can override the default reminder count.
 7. Unpublished blocks can move to another open time. The same checks used for a new plan apply. A
-   collision banner is derived from deadlines and the daily limit; it is not stored on its own.
+   busy-day mark inside WAC's week is derived from deadlines and the daily limit and is not stored
+   on its own; the content script does not inject a header. The side panel has a local week, and
+   publishing still writes the local plan to Google Calendar.
 
 The controller protects published blocks from accidental local deletion. Deterministic Google event
 IDs and private WAC metadata allow recovery from duplicate submissions and lost responses. A partial

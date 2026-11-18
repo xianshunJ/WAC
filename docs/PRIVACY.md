@@ -28,8 +28,8 @@ course prototype.
 WAC uses this information to provide editable time estimates, display effort and workload, find
 available times, save local plans, and create work blocks on the user's primary Google Calendar
 after the user reviews and confirms publication. A content script on calendar.google.com matches
-WAC-created events to add effort labels and patterns, shows a collision notice, and can update an
-estimate from the event badge. That update is saved in local task storage.
+WAC-created events for effort labels, patterns, and the badge override. It does not draw a page
+notice. An estimate change from the badge is saved in local task storage.
 
 The prototype does not include advertising, behavioral analytics, sale of user data,
 creditworthiness assessment, or lending decisions. Personal information is not used for purposes
