@@ -363,6 +363,7 @@ button:active:not(:disabled) {
 }
 .calendar-event.movable {
   cursor: grab;
+  min-height: 24px;
 }
 .calendar-event.is-dragging {
   opacity: 0.45;
@@ -371,6 +372,20 @@ button:active:not(:disabled) {
 .day-lane.drop-target {
   outline: 2px solid #7da698;
   outline-offset: -2px;
+}
+.day-lane .drop-time {
+  position: absolute;
+  left: 4px;
+  z-index: 3;
+  pointer-events: none;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #fff;
+  color: #3c6a5d;
+  font-size: 8px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
 }
 .deadline-gutter {
   font-size: 8px;
@@ -480,15 +495,27 @@ button:active:not(:disabled) {
 }
 .calendar-event.pattern-low,
 .deadline-chip.pattern-low {
-  background-image: repeating-linear-gradient(135deg, transparent 0 7px, #00000014 7px 8px);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 7px,
+    rgba(0, 0, 0, 0.16) 7px 8px
+  );
 }
 .calendar-event.pattern-medium,
 .deadline-chip.pattern-medium {
-  background-image: repeating-linear-gradient(135deg, transparent 0 4px, #00000016 4px 5px);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    rgba(0, 0, 0, 0.2) 4px 5px
+  );
 }
 .calendar-event.pattern-high,
 .deadline-chip.pattern-high {
-  background-image: repeating-linear-gradient(135deg, transparent 0 2px, #00000022 2px 3px);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 2px,
+    rgba(0, 0, 0, 0.3) 2px 3px
+  );
 }
 .calendar-event:hover {
   filter: brightness(0.97);

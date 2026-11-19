@@ -171,7 +171,15 @@ function render() {
           const task = state.tasks.find((t) => t.id === block.taskId);
           const link = safeGoogleLink(block.htmlLink);
           const startDate = new Date(block.start);
-          return `<article class="plan-item"><div class="plan-date"><span>${escape(startDate.toLocaleDateString('en-US', { month: 'short' }))}</span><strong>${startDate.getDate()}</strong></div><div><h3>${escape(task?.title || 'Work block')}</h3><p>${escape(timeLabel(block.start))}–${escape(timeLabel(block.end))} · ${formatMinutes(blockDuration(block))}</p><p>${escape(task?.course || '')}</p></div><div class="plan-actions">${block.googleEventId ? '' : `<button type="button" class="text-button plan-move" data-action="earlier" data-block-id="${block.id}">Earlier</button>`}<span class="plan-state">${block.googleEventId ? (link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">In Calendar ↗</a>` : 'In Calendar') : 'Local plan'}</span></div></article>`;
+          const title = task?.title || 'Work block';
+          const effort =
+            !block.googleEventId && state.settings.visualMode !== 'off' && task
+              ? `<p class="plan-effort">${escape(`${tierTag(task.effort)} ${tierLabel(task.effort)}`)}</p>`
+              : '';
+          const move = block.googleEventId
+            ? ''
+            : `<button type="button" class="text-button plan-move" data-drag-block="${escape(block.id)}" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-label="${escape(`Drag to week: ${title}, ${timeLabel(block.start)}`)}">Drag to week</button><button type="button" class="text-button plan-move" data-action="earlier" data-block-id="${escape(block.id)}">Earlier</button>`;
+          return `<article class="plan-item"><div class="plan-date"><span>${escape(startDate.toLocaleDateString('en-US', { month: 'short' }))}</span><strong>${startDate.getDate()}</strong></div><div><h3>${escape(title)}</h3><p>${escape(timeLabel(block.start))}–${escape(timeLabel(block.end))} · ${formatMinutes(blockDuration(block))}</p>${effort}<p>${escape(task?.course || '')}</p></div><div class="plan-actions">${move}<span class="plan-state">${block.googleEventId ? (link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">In Calendar ↗</a>` : 'In Calendar') : 'Local plan'}</span></div></article>`;
         })
         .join('') +
       `<button class="text-button" id="clear-local-plans">Clear unpublished work blocks</button>`
@@ -317,11 +325,31 @@ function paintWeek(root) {
             const top = ((e.from - 480) / 60) * 52,
               height = ((e.to - e.from) / 60) * 52;
             const movable = Boolean(e.work && e.task && e.id && !e.googleEventId);
+            const when = `${timeLabel(e.start)}–${timeLabel(e.end)}`;
+            const effortText =
+              e.work && e.task && mode !== 'off'
+                ? `${tierTag(e.task.effort)} ${tierLabel(e.task.effort)}`
+                : '';
             const action =
               e.work && e.task
-                ? `data-action="inspect" data-id="${e.task.id}" data-block-id="${e.id}"${movable ? ` data-drag-block="${e.id}"` : ''}`
+                ? `data-action="inspect" data-id="${escape(e.task.id)}" data-block-id="${escape(e.id)}"${
+                    movable
+                      ? ` data-drag-block="${escape(e.id)}" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"`
+                      : ''
+                  }`
                 : '';
-            return `<button class="calendar-event ${e.work ? 'work' : ''} ${movable ? 'movable' : ''} ${e.work && mode === 'patterns' ? `pattern-${e.task?.effort}` : ''}" ${action} style="top:${top}px;height:${height}px;left:calc(${(e.col / e.columns) * 100}% + 3px);width:calc(${100 / e.columns}% - 6px);right:auto" title="${escape(`${title} · ${timeLabel(e.start)}–${timeLabel(e.end)}${e.task ? ` · ${tierLabel(e.task.effort)}` : ''}`)}"><strong>${escape(title)}</strong>${height > 28 ? `<small>${escape(timeLabel(e.start))}</small>` : ''}${e.work && mode !== 'off' && height > 36 ? `<span class="event-effort">${tierTag(e.task?.effort)} ${tierLabel(e.task?.effort)}</span>` : ''}</button>`;
+            const named = e.work
+              ? ` aria-label="${escape([title, when, effortText].filter(Boolean).join(', '))}"`
+              : '';
+            const timeHtml = e.work
+              ? `<small>${escape(when)}</small>`
+              : height > 28
+                ? `<small>${escape(timeLabel(e.start))}</small>`
+                : '';
+            const effortHtml = effortText
+              ? `<span class="event-effort">${escape(effortText)}</span>`
+              : '';
+            return `<button class="calendar-event ${e.work ? 'work' : ''} ${movable ? 'movable' : ''} ${e.work && mode === 'patterns' ? `pattern-${e.task?.effort}` : ''}" ${action}${named} style="top:${top}px;height:${height}px;left:calc(${(e.col / e.columns) * 100}% + 3px);width:calc(${100 / e.columns}% - 6px);right:auto" title="${escape(`${title} · ${when}${e.task ? ` · ${tierLabel(e.task.effort)}` : ''}`)}"><strong>${escape(title)}</strong>${timeHtml}${effortHtml}</button>`;
           })
           .join('')}</div>`;
       })
@@ -334,7 +362,7 @@ function paintWeek(root) {
   const hint = root.querySelector('[data-calendar-hint]');
   if (hint)
     hint.textContent = state.blocks.some((block) => !block.googleEventId)
-      ? 'Drag a work block to another open time.'
+      ? 'Drag a work block from the list onto the week, or use the arrow keys.'
       : 'Time for life, too.';
   const busyButton = root.querySelector('[data-week-nav="busy"]');
   const nextHit = collisions[0];
@@ -984,19 +1012,13 @@ document.addEventListener('pointermove', (event) => {
   if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
   drag.moved = true;
   drag.handle.classList.add('is-dragging');
-  const lane = laneAt(event.clientX, event.clientY);
-  document.querySelectorAll('.day-lane.drop-target').forEach((node) => {
-    if (node !== lane) node.classList.remove('drop-target');
-  });
-  lane?.classList.add('drop-target');
+  paintDropTarget(laneAt(event.clientX, event.clientY), event.clientY);
 });
 document.addEventListener('pointerup', (event) => {
   if (!drag || event.pointerId !== drag.pointerId) return;
   const info = drag;
   drag = null;
-  document
-    .querySelectorAll('.day-lane.drop-target')
-    .forEach((node) => node.classList.remove('drop-target'));
+  clearDropTarget();
   if (!info.moved) return;
   suppressClick = true;
   const lane = laneAt(event.clientX, event.clientY);
@@ -1005,15 +1027,56 @@ document.addEventListener('pointerup', (event) => {
     toast('Drop the work block on an open time in the week.', true);
     return;
   }
-  const start = startFromLane(lane, event.clientY);
-  work(null, async () => {
-    await send('MOVE_BLOCK', { id: info.id, start });
-    if (popover?.blockId === info.id) popover = { ...popover };
+  moveBlock(info.id, startFromLane(lane, event.clientY));
+});
+document.addEventListener('keydown', (event) => {
+  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || drag) return;
+  const focus = document.activeElement;
+  if (!focus || focus.closest('.tabs') || !focus.matches('[data-drag-block]')) return;
+  const block = state.blocks.find((item) => item.id === focus.dataset.dragBlock);
+  if (!block || block.googleEventId) return;
+  event.preventDefault();
+  const start = new Date(block.start);
+  if (event.key === 'ArrowUp') start.setMinutes(start.getMinutes() - 15);
+  else if (event.key === 'ArrowDown') start.setMinutes(start.getMinutes() + 15);
+  else if (event.key === 'ArrowLeft') start.setDate(start.getDate() - 1);
+  else start.setDate(start.getDate() + 1);
+  moveBlock(block.id, start.toISOString());
+});
+function moveBlock(id, start) {
+  return work(null, async () => {
+    await send('MOVE_BLOCK', { id, start });
+    if (popover?.blockId === id) popover = { ...popover };
     toast('Work block moved. The estimate stays the same.');
   });
-});
+}
+function clearDropTarget() {
+  document.querySelectorAll('.drop-time').forEach((node) => node.remove());
+  document.querySelectorAll('.day-lane.drop-target').forEach((node) => {
+    node.classList.remove('drop-target');
+  });
+}
+function paintDropTarget(lane, clientY) {
+  clearDropTarget();
+  if (!lane) return;
+  lane.classList.add('drop-target');
+  const start = startFromLane(lane, clientY);
+  const label = document.createElement('div');
+  label.className = 'drop-time';
+  label.setAttribute('aria-hidden', 'true');
+  label.textContent = timeLabel(start);
+  const minutes = new Date(start).getHours() * 60 + new Date(start).getMinutes();
+  const top = ((minutes - 8 * 60) / 60) * 52;
+  label.style.top = `${Math.min(Math.max(top, 0), lane.getBoundingClientRect().height - 16)}px`;
+  lane.appendChild(label);
+}
 function laneAt(x, y) {
-  return [...document.elementsFromPoint(x, y)].find((node) => node.classList?.contains('day-lane'));
+  const lane = [...document.elementsFromPoint(x, y)].find(
+    (node) => node.classList?.contains('day-lane') && node.getClientRects().length,
+  );
+  if (!lane || lane.closest('[hidden]')) return null;
+  return lane;
 }
 function startFromLane(lane, clientY) {
   const rect = lane.getBoundingClientRect();

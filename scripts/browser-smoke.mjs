@@ -23,6 +23,296 @@ async function finishOnboarding(page) {
   await page.getByRole('button', { name: 'Save my preferences', exact: true }).click();
   await page.waitForSelector('#profile-dialog[open]', { state: 'hidden' });
 }
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+async function exercisePlanDrag(page) {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.getByRole('button', { name: 'Patterns', exact: true }).click();
+  await page.waitForFunction(
+    () => document.querySelector('[data-mode=patterns]').getAttribute('aria-pressed') === 'true',
+  );
+  await page.getByRole('tab', { name: /Work blocks/ }).click();
+  await page.waitForSelector('#plan-list [data-drag-block]');
+  const hint = (await page.locator('.calendar-pane [data-calendar-hint]').innerText()).trim();
+  assert.equal(hint.includes('\n'), false);
+  assert.match(hint, /drag/i);
+  assert.match(hint, /list/i);
+  assert.match(hint, /arrow keys/i);
+  let target = null;
+  for (let week = 0; week < 4 && !target; week += 1) {
+    if (week) await page.locator('.calendar-pane [data-week-nav="next"]').click();
+    await page.evaluate(() => {
+      const toast = document.querySelector('#toast');
+      if (toast) toast.hidden = true;
+      const body = document.querySelector('.calendar-pane .week-body');
+      if (body) body.scrollTop = 0;
+      document.querySelector('.calendar-pane .week-calendar')?.scrollIntoView({ block: 'center' });
+    });
+    target = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem('wac-preview-v1'));
+      const gap = state.settings.breakMinutes * 60000;
+      const tags = { low: '+', medium: '++', high: '+++' };
+      const words = { low: 'Low', medium: 'Medium', high: 'High' };
+      const at = (day, minutes) => {
+        const [year, month, date] = day.split('-').map(Number);
+        const value = new Date(year, month - 1, date, 0, 0, 0, 0);
+        value.setMinutes(minutes);
+        return value.getTime();
+      };
+      const dayKey = (ms) => {
+        const date = new Date(ms);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      };
+      const overlaps = (a0, a1, b0, b1) => a0 < b1 + gap && a1 + gap > b0;
+      const busy = [...document.querySelectorAll('.calendar-pane .calendar-event:not(.work)')].map(
+        (event) => {
+          const top = parseFloat(event.style.top);
+          const height = parseFloat(event.style.height);
+          return {
+            day: event.closest('.day-lane').dataset.day,
+            startMin: Math.round(8 * 60 + (top / 52) * 60),
+            endMin: Math.round(8 * 60 + ((top + height) / 52) * 60),
+          };
+        },
+      );
+      const clock = (ms) =>
+        new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      const blocks = [...state.blocks].sort((a, b) => new Date(a.start) - new Date(b.start));
+      for (const block of blocks) {
+        if (block.googleEventId) continue;
+        const task = state.tasks.find((item) => item.id === block.taskId);
+        if (!task) continue;
+        const durationMin = Math.round((new Date(block.end) - new Date(block.start)) / 60000);
+        const deadline = new Date(task.due).getTime();
+        const others = state.blocks.filter((item) => item.id !== block.id);
+        const plannedOthers = others
+          .filter((item) => item.taskId === task.id)
+          .reduce(
+            (sum, item) => sum + Math.round((new Date(item.end) - new Date(item.start)) / 60000),
+            0,
+          );
+        if (durationMin > task.estimateMinutes - plannedOthers) continue;
+        const taken = (startMs, endMs) =>
+          others.some((item) =>
+            overlaps(startMs, endMs, new Date(item.start).getTime(), new Date(item.end).getTime()),
+          ) ||
+          busy.some((item) =>
+            overlaps(startMs, endMs, at(item.day, item.startMin), at(item.day, item.endMin)),
+          );
+        for (const lane of document.querySelectorAll('.calendar-pane .day-lane')) {
+          const day = lane.dataset.day;
+          if (!state.settings.weekends) {
+            const weekday = new Date(at(day, 0)).getDay();
+            if (weekday === 0 || weekday === 6) continue;
+          }
+          const used = others
+            .filter((item) => dayKey(new Date(item.start).getTime()) === day)
+            .reduce(
+              (sum, item) => sum + Math.round((new Date(item.end) - new Date(item.start)) / 60000),
+              0,
+            );
+          if (used + durationMin > state.settings.dailyLimit) continue;
+          for (let minutes = 9 * 60; minutes + durationMin <= 19 * 60; minutes += 15) {
+            if (minutes + 15 + durationMin > 19 * 60) continue;
+            const startMs = at(day, minutes);
+            const endMs = startMs + durationMin * 60000;
+            const laterMs = startMs + 15 * 60000;
+            const laterEnd = laterMs + durationMin * 60000;
+            if (startMs < Date.now() + 60000 || endMs > deadline || laterEnd > deadline) continue;
+            if (startMs === new Date(block.start).getTime()) continue;
+            if (taken(startMs, endMs) || taken(laterMs, laterEnd)) continue;
+            const rect = lane.getBoundingClientRect();
+            const offsetY = ((minutes - 480) / 60) * 52;
+            const y = rect.top + offsetY;
+            const x = rect.left + rect.width / 2;
+            const snapped = Math.round((8 * 60 + (offsetY / 52) * 60) / 15) * 15;
+            if (snapped !== minutes) continue;
+            const body = lane.closest('.week-body').getBoundingClientRect();
+            const visible =
+              y >= Math.max(body.top, 0) + 2 &&
+              y <= Math.min(body.bottom, window.innerHeight) - 2 &&
+              x >= rect.left + 2 &&
+              x <= rect.right - 2 &&
+              x >= 0 &&
+              x <= window.innerWidth;
+            if (!visible || document.elementFromPoint(x, y)?.closest('.day-lane') !== lane)
+              continue;
+            return {
+              blockId: block.id,
+              day,
+              offsetY,
+              start: new Date(startMs).toISOString(),
+              label: clock(startMs),
+              currentLabel: clock(new Date(block.start).getTime()),
+              title: task.title,
+              effort: task.effort,
+              effortText: `${tags[task.effort] || '+'} ${words[task.effort] || 'Low'}`,
+            };
+          }
+        }
+      }
+      return null;
+    });
+  }
+  if (!target) {
+    const debug = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem('wac-preview-v1'));
+      return {
+        now: new Date().toISOString(),
+        lanes: [...document.querySelectorAll('.calendar-pane .day-lane')].map(
+          (lane) => lane.dataset.day,
+        ),
+        blocks: state.blocks.map((block) => ({
+          id: block.id,
+          start: block.start,
+          end: block.end,
+          taskId: block.taskId,
+        })),
+      };
+    });
+    throw new Error(`No free visible week slot. ${JSON.stringify(debug)}`);
+  }
+  const handle = page.locator(`#plan-list [data-drag-block="${target.blockId}"]`);
+  const dragLabel = await handle.getAttribute('aria-label');
+  assert.match(dragLabel, /Drag to week/);
+  assert.match(dragLabel, new RegExp(escapeRegex(target.title)));
+  assert.match(dragLabel, new RegExp(escapeRegex(target.currentLabel)));
+  assert.equal(
+    await handle.getAttribute('aria-keyshortcuts'),
+    'ArrowUp ArrowDown ArrowLeft ArrowRight',
+  );
+  const row = handle.locator('xpath=ancestor::article[1]');
+  assert.match(await row.innerText(), new RegExp(escapeRegex(target.effortText)));
+  assert.equal(await row.getByRole('button', { name: 'Earlier', exact: true }).count(), 1);
+  assert.ok((await handle.evaluate((el) => el.getBoundingClientRect().height)) >= 32);
+  let point = null;
+  for (let attempt = 0; attempt < 6 && !point; attempt += 1) {
+    point = await page.evaluate(({ blockId, day, offsetY }) => {
+      const lane = document.querySelector(`.calendar-pane .day-lane[data-day="${day}"]`);
+      const button = document.querySelector(
+        `#plan-list [data-drag-block="${CSS.escape(blockId)}"]`,
+      );
+      if (!lane || !button) return { ok: false };
+      const laneRect = lane.getBoundingClientRect();
+      const buttonRect = button.getBoundingClientRect();
+      const body = lane.closest('.week-body').getBoundingClientRect();
+      const x = laneRect.left + laneRect.width / 2;
+      const y = laneRect.top + offsetY;
+      const bx = buttonRect.x + buttonRect.width / 2;
+      const by = buttonRect.y + buttonRect.height / 2;
+      const pointOk =
+        y >= Math.max(body.top, 0) + 2 &&
+        y <= Math.min(body.bottom, window.innerHeight) - 2 &&
+        x >= 0 &&
+        x <= window.innerWidth &&
+        document.elementFromPoint(x, y)?.closest('.day-lane') === lane;
+      const buttonHit = document.elementFromPoint(bx, by);
+      const buttonOk =
+        by >= 1 &&
+        by <= window.innerHeight - 1 &&
+        bx >= 0 &&
+        bx <= window.innerWidth &&
+        (buttonHit === button || button.contains(buttonHit));
+      if (pointOk && buttonOk) return { ok: true, x, y, bx, by };
+      const delta = !pointOk ? y - window.innerHeight / 2 : by - window.innerHeight / 2;
+      window.scrollBy(0, delta);
+      return { ok: false };
+    }, target);
+    if (!point?.ok) point = null;
+  }
+  if (!point) throw new Error(`Could not show ${target.title} and ${target.day} together.`);
+  await page.mouse.move(point.bx, point.by);
+  await page.mouse.down();
+  await page.mouse.move(point.x, point.y, { steps: 25 });
+  let labelText = '';
+  let outline = '';
+  try {
+    const label = page.locator('.calendar-pane .day-lane.drop-target .drop-time');
+    await label.waitFor({ state: 'visible', timeout: 3000 });
+    labelText = (await label.innerText()).trim();
+    outline = await page.locator('.calendar-pane .day-lane.drop-target').evaluate((el) => {
+      const style = getComputedStyle(el);
+      return `${style.outlineStyle} ${style.outlineWidth}`;
+    });
+  } finally {
+    await page.mouse.up();
+  }
+  assert.equal(labelText, target.label);
+  assert.match(outline, /solid/);
+  try {
+    await page.waitForFunction(
+      ({ id, start }) => {
+        const state = JSON.parse(localStorage.getItem('wac-preview-v1'));
+        const block = state.blocks.find((item) => item.id === id);
+        if (block?.start !== start) return false;
+        const button = document.querySelector(
+          `.calendar-pane [data-drag-block="${CSS.escape(id)}"]`,
+        );
+        const when = new Date(start).toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+        return Boolean(button && (button.getAttribute('aria-label') || '').includes(when));
+      },
+      { id: target.blockId, start: target.start },
+      { timeout: 8000 },
+    );
+  } catch (error) {
+    const toast = await page.locator('#toast').textContent();
+    throw new Error(`Drag did not save ${target.start}. Toast: ${toast}. ${error.message}`);
+  }
+  const weekBlock = page.locator(`.calendar-pane [data-drag-block="${target.blockId}"]`);
+  const accessible = await weekBlock.getAttribute('aria-label');
+  assert.match(accessible, new RegExp(escapeRegex(target.effortText)));
+  assert.match(accessible, /\d{1,2}:\d{2}/);
+  assert.equal(
+    (await page
+      .locator('.calendar-pane')
+      .getByRole('button', { name: new RegExp(escapeRegex(target.effortText)) })
+      .count()) > 0,
+    true,
+  );
+  const text = await weekBlock.evaluate((el) => el.textContent);
+  assert.match(text, new RegExp(escapeRegex(target.effortText)));
+  assert.match(text, /\d{1,2}:\d{2}/);
+  const image = await weekBlock.evaluate((el) => getComputedStyle(el).backgroundImage);
+  assert.match(image, /repeating-linear-gradient/);
+  assert.match(image, /135deg/);
+  const minHeight = await weekBlock.evaluate((el) => getComputedStyle(el).minHeight);
+  assert.equal(minHeight, '24px');
+  await page.waitForTimeout(250);
+  await weekBlock.focus();
+  await page.keyboard.press('ArrowDown');
+  const later = await page.evaluate((start) => {
+    const date = new Date(start);
+    date.setMinutes(date.getMinutes() + 15);
+    return date.toISOString();
+  }, target.start);
+  try {
+    await page.waitForFunction(
+      ({ id, start }) => {
+        const state = JSON.parse(localStorage.getItem('wac-preview-v1'));
+        return state.blocks.find((item) => item.id === id)?.start === start;
+      },
+      { id: target.blockId, start: later },
+      { timeout: 8000 },
+    );
+  } catch (error) {
+    const toast = await page.locator('#toast').textContent();
+    throw new Error(`ArrowDown did not move 15 minutes. Toast: ${toast}. ${error.message}`);
+  }
+  await page.getByRole('tab', { name: /Work blocks/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(
+    () => document.querySelector('#calendar-tab').getAttribute('aria-selected') === 'true',
+  );
+  assert.equal(
+    await page.evaluate((id) => {
+      const state = JSON.parse(localStorage.getItem('wac-preview-v1'));
+      return state.blocks.find((item) => item.id === id)?.start;
+    }, target.blockId),
+    later,
+  );
+}
 try {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
@@ -143,6 +433,7 @@ try {
   await page.setViewportSize({ width: 320, height: 800 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator('#task-dialog .close-dialog').first().click();
+  await exercisePlanDrag(page);
   // Check styling against a controlled Calendar-like DOM, including off-mode cleanup.
   const stylePage = await context.newPage();
   await stylePage.setContent(
@@ -174,10 +465,15 @@ try {
   assert.equal(await stylePage.locator('[data-eventid=a]').getAttribute('title'), 'original');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: desktop + 380/320px layouts; mode switching; safe task entry; edit validation; planning; settings; clear plan; content-script styling and cleanup.',
+    'PASS: desktop + 380/320px layouts; mode switching; safe task entry; edit validation; planning; settings; clear plan; plan-list drag; arrow move; effort name; pattern stripes; content-script styling and cleanup.',
   );
 } finally {
   await browser.close();
+}
+
+if (process.env.WAC_PREVIEW_ONLY === '1') {
+  console.log('PASS: preview only. Stopped before Extensions.loadUnpacked.');
+  process.exit(0);
 }
 
 const profile = await mkdtemp(join(tmpdir(), 'wac-extension-test-'));
