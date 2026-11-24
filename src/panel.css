@@ -934,6 +934,31 @@ button:active:not(:disabled) {
   font-size: 11px;
   font-weight: 550;
 }
+.plan-item[data-calendar-block-id] {
+  cursor: pointer;
+}
+.plan-item[draggable='true'] {
+  cursor: grab;
+  user-select: none;
+}
+.plan-item[data-calendar-block-id]:hover,
+.plan-item:focus-within {
+  border-color: #9eb398;
+}
+.plan-focus {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  padding: 0;
+  text-align: left;
+}
+.plan-focus:hover {
+  text-decoration: underline;
+}
+.plan-calendar-hint {
+  margin: 0 0 6px;
+}
 .plan-item p {
   font-size: 9px;
   color: var(--muted);

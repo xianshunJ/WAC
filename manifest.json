@@ -33,7 +33,7 @@
   "content_scripts": [
     {
       "matches": ["https://calendar.google.com/*"],
-      "js": ["src/content.js"],
+      "js": ["src/content.js", "src/calendar-drop.js"],
       "css": ["src/content.css"],
       "run_at": "document_idle"
     }

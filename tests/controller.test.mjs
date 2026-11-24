@@ -72,6 +72,41 @@ test('moves a local block earlier and keeps a published block where it is', asyn
   write(published);
   await assert.rejects(run({ type: 'MOVE_EARLIER', id: 'move-me' }), /Google Calendar/);
 });
+test('moving to a distant Calendar slot checks availability around that slot and keeps the block local', async () => {
+  const start = new Date('2026-12-02T13:00:00');
+  const end = new Date('2026-12-02T14:00:00');
+  let conflict = true;
+  const google = {
+    busy: async (from, to) => {
+      assert.equal(from, new Date(start.getTime() - 15 * 60000).toISOString());
+      assert.equal(to, new Date(end.getTime() + 15 * 60000).toISOString());
+      return conflict
+        ? [{ start: end.toISOString(), end: new Date(end.getTime() + 60000).toISOString() }]
+        : [];
+    },
+  };
+  const { run, read, write } = fixture(google);
+  const state = read();
+  state.google.connected = true;
+  state.settings.breakMinutes = 15;
+  state.tasks[0].due = new Date('2026-12-03T23:00:00').toISOString();
+  const block = {
+    id: 'calendar-move',
+    taskId: state.tasks[0].id,
+    start: '2026-10-29T13:00:00',
+    end: '2026-10-29T14:00:00',
+  };
+  state.blocks = [block];
+  write(state);
+  const message = { type: 'MOVE_BLOCK', id: block.id, start: start.toISOString() };
+  await assert.rejects(run(message), /already taken/);
+  assert.deepEqual(read().blocks, [block]);
+  conflict = false;
+  await run(message);
+  assert.deepEqual(read().blocks, [
+    { ...block, start: start.toISOString(), end: end.toISOString() },
+  ]);
+});
 test('publishes with an assignment reminder count when one is set', async () => {
   let seen = null;
   const google = {

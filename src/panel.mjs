@@ -1,5 +1,12 @@
 import { send, subscribe, isExtension } from './bridge.mjs';
-import { openGoogleCalendar, GOOGLE_CALENDAR_URL } from './calendar-navigation.mjs';
+import {
+  openGoogleCalendar,
+  notifyCalendarDrag,
+  showGoogleCalendarBlock,
+  GOOGLE_CALENDAR_URL,
+  WORK_BLOCK_DRAG_TYPE,
+  WORK_BLOCK_DRAG_TEXT,
+} from './calendar-navigation.mjs';
 import { DEFAULT_PROFILE } from './profile.mjs';
 import { analyzeAssignment } from './analysis-client.mjs';
 import { attachmentMetadata, MAX_TEXT_LENGTH, MAX_FILE_BYTES } from './analysis-contract.mjs';
@@ -47,6 +54,7 @@ let editId = null,
   publishingIds = [],
   activeTab = 'tasks';
 let toastTimer, refreshTimer, confirmCallback;
+let calendarDrag;
 let draftAnalysis = null,
   attachedFile = null,
   attachedMetadata = null,
@@ -165,13 +173,18 @@ function render() {
     ? sorted.map(renderTask).join('')
     : '<div class="empty-state"><strong>A little breathing room.</strong>Add an assignment or load examples to get started.</div>';
   $('#plan-list').innerHTML = state.blocks.length
-    ? [...state.blocks]
+    ? (isExtension && state.blocks.some((block) => !block.googleEventId)
+        ? '<p class="fine-print plan-calendar-hint">Drag a local block to Google Calendar’s week view, or click its card to see the time there.</p>'
+        : '') +
+      [...state.blocks]
         .sort((a, b) => new Date(a.start) - new Date(b.start))
         .map((block) => {
           const task = state.tasks.find((t) => t.id === block.taskId);
           const link = safeGoogleLink(block.htmlLink);
           const startDate = new Date(block.start);
-          return `<article class="plan-item"><div class="plan-date"><span>${escape(startDate.toLocaleDateString('en-US', { month: 'short' }))}</span><strong>${startDate.getDate()}</strong></div><div><h3>${escape(task?.title || 'Work block')}</h3><p>${escape(timeLabel(block.start))}–${escape(timeLabel(block.end))} · ${formatMinutes(blockDuration(block))}</p><p>${escape(task?.course || '')}</p></div><div class="plan-actions">${block.googleEventId ? '' : `<button type="button" class="text-button plan-move" data-action="earlier" data-block-id="${block.id}">Earlier</button>`}<span class="plan-state">${block.googleEventId ? (link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">In Calendar ↗</a>` : 'In Calendar') : 'Local plan'}</span></div></article>`;
+          const title = escape(task?.title || 'Work block');
+          const canDrag = isExtension && !block.googleEventId && task && !task.completed;
+          return `<article class="plan-item"${isExtension ? ` data-calendar-block-id="${escape(block.id)}"` : ''}${canDrag ? ' draggable="true"' : ''}><div class="plan-date"><span>${escape(startDate.toLocaleDateString('en-US', { month: 'short' }))}</span><strong>${startDate.getDate()}</strong></div><div><h3>${isExtension ? `<button type="button" class="plan-focus" title="Show this time in Google Calendar">${title}</button>` : title}</h3><p>${escape(timeLabel(block.start))}–${escape(timeLabel(block.end))} · ${formatMinutes(blockDuration(block))}</p><p>${escape(task?.course || '')}</p></div><div class="plan-actions">${block.googleEventId ? '' : `<button type="button" class="text-button plan-move" data-action="earlier" data-block-id="${block.id}">Earlier</button>`}<span class="plan-state">${block.googleEventId ? (link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">In Calendar ↗</a>` : 'In Calendar') : 'Local plan'}</span></div></article>`;
         })
         .join('') +
       `<button class="text-button" id="clear-local-plans">Clear unpublished work blocks</button>`
@@ -1126,7 +1139,21 @@ $('#confirm-action').addEventListener('click', (event) =>
   }),
 );
 $('#plan-list').addEventListener('click', (event) => {
-  if (!event.target.closest('#clear-local-plans')) return;
+  if (!event.target.closest('#clear-local-plans')) {
+    const card = event.target.closest('[data-calendar-block-id]');
+    if (!card || event.target.closest('a, button:not(.plan-focus)')) return;
+    const block = state.blocks.find((item) => item.id === card.dataset.calendarBlockId);
+    if (!block) return;
+    const task = state.tasks.find((item) => item.id === block.taskId);
+    work(card.querySelector('.plan-focus'), () =>
+      showGoogleCalendarBlock({
+        start: block.start,
+        end: block.end,
+        title: task?.title || 'Work block',
+      }),
+    );
+    return;
+  }
   confirmAction(
     'Clear unpublished work blocks?',
     'Published events stay on Google Calendar. Your assignment estimates stay here.',
@@ -1136,6 +1163,27 @@ $('#plan-list').addEventListener('click', (event) => {
     },
     'Clear blocks',
   );
+});
+$('#plan-list').addEventListener('dragstart', (event) => {
+  const card = event.target.closest('[data-calendar-block-id][draggable="true"]');
+  if (!card || !event.dataTransfer) return;
+  const block = state.blocks.find((item) => item.id === card.dataset.calendarBlockId);
+  if (!block) return;
+  const token = crypto.randomUUID();
+  const duration = blockDuration(block);
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData(`${WORK_BLOCK_DRAG_TYPE}-${duration}`, token);
+  // A native drag can expose only standard formats when Chrome hands it to the main tab.
+  event.dataTransfer.setData('text/plain', `${WORK_BLOCK_DRAG_TEXT}${token}`);
+  const drag = { token, duration };
+  calendarDrag = { drag, delivered: notifyCalendarDrag(drag, true).catch(() => {}) };
+  send('BEGIN_CALENDAR_DRAG', { id: block.id, token }).catch((error) => toast(error.message, true));
+});
+document.addEventListener('dragend', () => {
+  if (!calendarDrag) return;
+  const { drag, delivered } = calendarDrag;
+  calendarDrag = null;
+  delivered.then(() => notifyCalendarDrag(drag, false)).catch(() => {});
 });
 function connectCalendar(event, fromSettings = false) {
   if (!isExtension || !configured) {

@@ -181,11 +181,44 @@ export function createController({ load, save, google = null, now = () => new Da
         const task = find(block.taskId);
         if (task.completed)
           throw new Error('This assignment is complete. Clear its work blocks first.');
-        const busy = await fetchBusy();
-        const moved =
-          message.type === 'MOVE_EARLIER'
-            ? earlierSlot(block, task, state.blocks, busy, state.settings, now())
-            : relocateBlock(block, message.start, task, state.blocks, busy, state.settings, now());
+        const currentTime = now();
+        let moved;
+        if (message.type === 'MOVE_EARLIER') {
+          moved = earlierSlot(
+            block,
+            task,
+            state.blocks,
+            await fetchBusy(),
+            state.settings,
+            currentTime,
+          );
+        } else {
+          const candidate = relocateBlock(
+            block,
+            message.start,
+            task,
+            state.blocks,
+            [],
+            state.settings,
+            currentTime,
+          );
+          const margin = state.settings.breakMinutes * 60000;
+          const busy = state.google.connected
+            ? await google.busy(
+                new Date(Date.parse(candidate.start) - margin).toISOString(),
+                new Date(Date.parse(candidate.end) + margin).toISOString(),
+              )
+            : demoBusy(new Date(candidate.start));
+          moved = relocateBlock(
+            block,
+            candidate.start,
+            task,
+            state.blocks,
+            busy,
+            state.settings,
+            currentTime,
+          );
+        }
         block.start = moved.start;
         block.end = moved.end;
         return commit();

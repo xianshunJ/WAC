@@ -79,3 +79,44 @@
     rgba(0, 0, 0, 0.3) 2px 3px
   ) !important;
 }
+.wac-calendar-marker {
+  position: fixed;
+  z-index: 2147483645;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  border: 2px solid #246752;
+  border-radius: 4px;
+  padding: 1px 4px;
+  background: #d9f2e9eb;
+  color: #174d3e;
+  font:
+    600 11px/1.1 Arial,
+    sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wac-calendar-marker[hidden] {
+  display: none;
+}
+.wac-calendar-hover {
+  border-style: dashed;
+}
+#wac-calendar-status {
+  position: fixed;
+  top: 72px;
+  right: 18px;
+  z-index: 2147483646;
+  max-width: min(340px, calc(100vw - 36px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px #0002;
+  background: #245c4b;
+  color: white;
+  font:
+    600 13px/1.4 Arial,
+    sans-serif;
+}
+#wac-calendar-status.wac-calendar-error {
+  background: #932b25;
+}
