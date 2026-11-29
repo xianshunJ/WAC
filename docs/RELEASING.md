@@ -47,6 +47,22 @@ build's client is bound to the store ID; a successful local development login do
 login will work. If separate clients are needed, configure the appropriate client before building
 its package.
 
+### Choosing a Google account
+
+The manifest client (type Chrome Extension) uses `chrome.identity.getAuthToken`, which always uses
+the account signed in to the Chrome profile. To let people pick any Google account, add a second
+OAuth client of type **Web application** in the same Google Cloud project, with these Authorized
+redirect URIs:
+
+- `https://opiabkfomcghikkaicmfmhhbfgfonjhi.chromiumapp.org/`
+- `https://jemkcnfiakblmlfoefjenckljbcngeoj.chromiumapp.org/`
+
+Then run `npm run configure -- --web YOUR_WEB_CLIENT_ID.apps.googleusercontent.com`. WAC then signs
+in with Google's account picker, renews tokens silently for the chosen account, and shows **Use a
+different Google account** in Settings. While the OAuth consent screen is in Testing, every account
+that connects must be listed as a test user. Leave the value empty to keep the Chrome-profile
+behavior.
+
 The manifest client ID and public key are not secrets. An OAuth client secret and Gemini API key are
 secrets and must never be packaged. Google OAuth consent/verification and Chrome Web Store review
 are separate processes.

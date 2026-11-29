@@ -271,3 +271,44 @@ test('a changed Google calendar prevents writes rather than falling back to demo
   };
   await assert.rejects(run({ type: 'PLAN', id: s.tasks[0].id }), /Access revoked/);
 });
+test('remembers which Google account WAC connected to and shares it with the Calendar page', async () => {
+  const google = {
+    connect: async () => 'token',
+    busy: async () => [],
+    events: async () => [],
+    account: async () => 'student@tamu.edu',
+  };
+  const { run } = fixture(google);
+  const state = await run({ type: 'CONNECT' });
+  assert.equal(state.google.account, 'student@tamu.edu');
+  const content = await run({ type: 'GET_CONTENT_STATE' });
+  assert.equal(content.account, 'student@tamu.edu');
+});
+test('switching Google accounts returns published blocks to the local plan', async () => {
+  let account = 'old@gmail.com';
+  const google = {
+    connect: async () => 'token',
+    busy: async () => [],
+    events: async () => [],
+    account: async () => account,
+  };
+  const { run, read, write } = fixture(google);
+  await run({ type: 'CONNECT' });
+  const state = read();
+  state.blocks = [
+    {
+      id: 'b1',
+      taskId: state.tasks[0].id,
+      start: '2026-10-29T13:00:00',
+      end: '2026-10-29T14:00:00',
+      googleEventId: 'evt',
+      googleSummary: 'WAC · Report',
+    },
+  ];
+  write(state);
+  account = 'student@tamu.edu';
+  const next = await run({ type: 'CONNECT' });
+  assert.equal(next.google.account, 'student@tamu.edu');
+  assert.equal(next.google.movedBlocks, 1);
+  assert.equal(next.blocks[0].googleEventId, undefined);
+});

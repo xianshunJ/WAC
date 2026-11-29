@@ -287,7 +287,7 @@ button:active:not(:disabled) {
 .week-deadlines,
 .week-body {
   display: grid;
-  grid-template-columns: 38px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 38px repeat(var(--days, 7), minmax(0, 1fr));
 }
 .week-head {
   border-bottom: 1px solid var(--line);
@@ -330,7 +330,7 @@ button:active:not(:disabled) {
 }
 .week-load {
   display: grid;
-  grid-template-columns: 38px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 38px repeat(var(--days, 7), minmax(0, 1fr));
   min-height: 34px;
 }
 .week-deadlines {
@@ -1121,6 +1121,8 @@ dialog::backdrop {
   flex-shrink: 0;
 }
 form > label,
+.form-step > label,
+.more-details > label,
 .form-row label {
   display: flex;
   flex-direction: column;
@@ -1741,4 +1743,647 @@ span.deadline-chip {
     grid-template-columns: 1fr;
     gap: 0;
   }
+}
+
+/* Task form steps */
+.form-step {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 4px;
+}
+.form-step-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 0 13px;
+}
+.form-step-title > span {
+  display: inline-grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--pale);
+  color: var(--green);
+  font-size: 10px;
+  font-weight: 650;
+}
+.analysis-actions {
+  flex-wrap: wrap;
+}
+.more-details {
+  margin: 4px 0 14px;
+}
+.more-details[open] > summary {
+  margin-bottom: 12px;
+}
+
+/* Connections */
+.connections {
+  display: grid;
+  gap: 10px;
+  margin-top: 23px;
+}
+.connections .google-card {
+  margin-top: 0;
+}
+.ai-card {
+  background: #f3f1fb;
+  border-color: #e4e0f4;
+}
+.ai-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-content: center;
+  border-radius: 8px;
+  background: white;
+  border: 1px solid #dcd6f2;
+  color: var(--purple);
+  font-size: 15px;
+}
+.ai-card.connected .ai-icon {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: white;
+}
+.ai-card .google-card-title p {
+  color: #8a84a6;
+}
+.ai-card.connected .google-card-title p {
+  color: #5d548f;
+  font-weight: 550;
+}
+
+/* AI connection dialog */
+#ai-form > .muted {
+  font-size: 11px;
+  line-height: 1.7;
+  margin: -8px 0 16px;
+}
+#ai-key-help {
+  margin: -6px 0 4px;
+}
+.text-link {
+  display: inline-block;
+  font-size: 10px;
+  color: var(--green);
+  margin-bottom: 14px;
+}
+.text-link[hidden] {
+  display: none;
+}
+.secret-field {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.secret-field input {
+  flex: 1;
+}
+.ai-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: -2px 0 16px;
+}
+#ai-form .dialog-footer #ai-disconnect {
+  margin: 0 auto 0 0;
+}
+.profile-settings-button:has(+ .profile-settings-button) {
+  margin-bottom: 8px;
+}
+
+/* ------------------------------------------------------------------
+   Readable side panel (0.2.0). One type scale for the task pane and
+   dialogs: 12px minimum for secondary text, 14px for body, 16–22px for
+   headings. Loaded last so it overrides the older per-width sizes.
+   ------------------------------------------------------------------ */
+.task-pane {
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+}
+.app-header {
+  height: 64px;
+}
+.brand {
+  font-size: 20px;
+}
+.brand small {
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.status {
+  font-size: var(--fs-xs);
+  padding: 6px 10px;
+}
+.planner-heading {
+  align-items: center;
+  margin-bottom: 14px;
+}
+.planner-heading h2 {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.planner-heading .button {
+  font-size: var(--fs-md);
+  padding: 10px 16px;
+}
+.notice {
+  font-size: var(--fs-sm);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+.notice strong {
+  display: inline;
+  margin-right: 4px;
+}
+.notice .text-button {
+  font-size: var(--fs-sm);
+}
+.summary {
+  margin-top: 0;
+  padding: 14px 16px;
+}
+.summary strong {
+  font-size: 26px;
+}
+.summary span {
+  font-size: var(--fs-sm);
+}
+.summary {
+  margin-bottom: 0 !important;
+}
+.display-controls {
+  margin-top: 4px !important;
+  padding: 12px 0;
+  grid-template-columns: 1fr auto;
+}
+.display-controls strong {
+  font-size: var(--fs-md);
+}
+.segmented button {
+  font-size: var(--fs-sm);
+  padding: 6px 12px;
+}
+.list-toolbar {
+  margin-top: 6px;
+}
+.tabs button {
+  font-size: var(--fs-md);
+}
+.tabs span {
+  font-size: var(--fs-xs);
+}
+.list-toolbar .text-button {
+  font-size: var(--fs-xs);
+}
+.task-list {
+  gap: 10px;
+}
+.task-card {
+  padding: 14px 16px;
+}
+.task-top {
+  margin-bottom: 6px;
+}
+.course-label,
+.due-label {
+  font-size: var(--fs-xs);
+}
+.task-heading {
+  align-items: center;
+}
+.task-card h3 {
+  font-size: var(--fs-lg);
+  line-height: 1.35;
+}
+.effort-badge {
+  font-size: var(--fs-xs);
+}
+.task-meta {
+  font-size: var(--fs-sm);
+  margin-top: 4px;
+}
+.task-analysis-note,
+.task-attachment {
+  font-size: var(--fs-xs);
+}
+.task-bottom {
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.effort-chips button {
+  min-width: 34px;
+  height: 30px;
+  font-size: var(--fs-sm);
+}
+.task-edit,
+.task-delete {
+  font-size: var(--fs-sm);
+}
+.task-delete {
+  font-size: 18px;
+}
+.plan-button {
+  font-size: var(--fs-sm);
+  padding: 7px 12px;
+}
+.plan-item h3 {
+  font-size: var(--fs-md);
+}
+.plan-item p,
+.plan-state,
+.plan-item .plan-date,
+.plan-calendar-hint {
+  font-size: var(--fs-xs);
+}
+.plan-item .plan-date strong {
+  font-size: 18px;
+}
+.plan-move {
+  font-size: var(--fs-xs);
+}
+.empty-state {
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+.empty-state strong {
+  font-size: var(--fs-md);
+}
+.task-pane .calendar-toolbar h2 {
+  font-size: 20px;
+}
+.task-pane .calendar-toolbar .muted,
+.task-pane .calendar-key,
+.task-pane .calendar-key > span,
+.task-pane .calendar-footer,
+.task-pane .small-button {
+  font-size: var(--fs-xs);
+}
+.task-pane .day-heading span {
+  font-size: 11px;
+}
+.task-pane .day-heading strong {
+  font-size: 18px;
+}
+.task-pane .calendar-event,
+.task-pane .calendar-event strong {
+  font-size: 11px;
+}
+.task-pane .calendar-event small {
+  font-size: 10px;
+}
+.calendar-footer [data-calendar-hint]:empty {
+  display: none;
+}
+.toast {
+  font-size: var(--fs-sm);
+}
+
+/* Connections: one compact row per service */
+.connections {
+  margin-top: 24px;
+  gap: 8px;
+}
+.connections > h3 {
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 2px;
+}
+.connections .google-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.connections .google-icon,
+.connections .ai-icon {
+  width: 32px;
+  height: 32px;
+}
+.connection-text {
+  min-width: 0;
+}
+.connections .google-card strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.connections .google-card p {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connections .google-card.connected p {
+  color: #2f6b4b;
+}
+.connections .google-actions {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.connections .google-actions .button,
+.connections .google-actions .small-button {
+  flex: none;
+  font-size: var(--fs-sm);
+  padding: 7px 14px;
+}
+.connections .fine-print {
+  display: none;
+}
+@media (max-width: 330px) {
+  .connections .google-card {
+    grid-template-columns: auto 1fr;
+  }
+  .connections .google-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Dialogs */
+dialog {
+  padding: 24px;
+}
+.dialog-header h2 {
+  font-size: 22px;
+}
+form > label,
+.form-step > label,
+.more-details > label,
+.form-row label {
+  font-size: var(--fs-sm, 13px);
+  gap: 6px;
+}
+input,
+select,
+textarea {
+  font-size: 14px;
+  padding: 9px 10px;
+}
+.field-help,
+.fine-print,
+details,
+.assignment-import .field-help {
+  font-size: 12px;
+}
+.form-step-title {
+  font-size: 15px;
+}
+.form-step-title > span {
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+}
+.assignment-import label {
+  font-size: 13px;
+}
+.assignment-import input {
+  font-size: 13px;
+}
+.analysis-result,
+.analysis-result-heading,
+.analysis-result-heading > span,
+.analysis-step,
+.analysis-context {
+  font-size: 13px;
+}
+.estimate-preview,
+.estimate-preview span,
+.estimate-preview p,
+.estimate-preview small {
+  font-size: 13px;
+}
+.dialog-footer .button,
+dialog .button {
+  font-size: 14px;
+}
+.form-error {
+  font-size: 13px;
+}
+
+/* AI connection row matches the Calendar row */
+.connections .ai-card,
+.connections .ai-card.connected {
+  background: #f1f4ed;
+  border-color: #e2e8da;
+}
+.connections .ai-icon,
+.connections .ai-card.connected .ai-icon {
+  display: grid;
+  place-content: center;
+  border: 1px solid #d6e0d0;
+  border-radius: 5px;
+  background: white;
+  color: #5c815e;
+}
+.connections .ai-card.connected .ai-icon {
+  border-color: #6b9071;
+}
+.connections .ai-card .google-card-title p,
+.connections .ai-card p {
+  color: var(--muted);
+}
+.connections .ai-card.connected p {
+  color: #2f6b4b;
+  font-weight: 400;
+}
+
+/* Task card: effort badge is the control, actions share the meta row */
+.task-heading {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.task-heading h3 {
+  margin: 0;
+}
+.task-card .effort-badge {
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  margin-left: 0;
+  cursor: pointer;
+}
+.task-card .effort-badge span {
+  font-size: 9px;
+  opacity: 0.7;
+}
+.task-card .effort-badge:hover,
+.task-card .effort-badge:focus-visible {
+  border-color: currentColor;
+}
+.task-card .effort-badge.medium {
+  color: #8b7057;
+  background: #f7efe4;
+}
+.task-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.task-bottom .task-meta {
+  margin: 0 0 0 40px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.task-analysis-note,
+.task-attachment {
+  margin-left: 40px;
+}
+@media (max-width: 440px) {
+  .task-bottom .task-meta {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}
+
+/* Five-day narrow calendar fits the panel without sideways scrolling */
+@media (max-width: 699px) {
+  .panel-calendar .week-calendar {
+    min-width: 0;
+  }
+}
+.task-card .task-bottom {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 6px;
+}
+
+/* Keep the header inside narrow panels */
+.app-header {
+  gap: 10px;
+  min-width: 0;
+}
+.header-actions {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-actions .icon-button {
+  flex-shrink: 0;
+}
+@media (max-width: 480px) {
+  .brand small {
+    display: none;
+  }
+}
+
+/* Clickable assignment cards */
+.task-card {
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.task-card:hover {
+  border-color: #cfd9c8;
+  box-shadow: 0 4px 14px #25413310;
+}
+.task-open {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-open:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.task-top-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.task-top .task-delete {
+  font-size: 18px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  margin: -4px -8px -4px 0;
+  border-radius: 6px;
+}
+.task-top .task-delete:hover {
+  background: #f6ece8;
+}
+
+/* Actual time after finishing */
+.actual-input {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 6px 0 10px;
+}
+.actual-input label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.actual-input input {
+  font-size: 20px;
+  padding: 10px 12px;
+}
+.actual-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.actual-presets .small-button {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+#actual-task {
+  font-size: 14px;
+  margin: -10px 0 14px;
+}
+.learning-summary {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0 0 12px;
+}
+.learning-summary strong {
+  font-size: 14px;
+}
+.learning-summary p {
+  margin: 4px 0 0;
+}
+.learning-summary .danger {
+  margin-top: 6px;
+  font-size: 12px;
 }

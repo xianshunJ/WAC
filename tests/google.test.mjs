@@ -141,3 +141,63 @@ test('recovery distinguishes a missing event from a deleted event', async () => 
   deleted = true;
   assert.deepEqual(await client.recoverBlock(block, 'instance-1'), { deleted: true });
 });
+function webFixture(fetcher, redirect) {
+  const session = {},
+    local = {},
+    flows = [];
+  const area = (store) => ({
+    get: async (key) => ({ [key]: store[key] }),
+    set: async (value) => Object.assign(store, value),
+    remove: async (key) => delete store[key],
+  });
+  const chrome = {
+    runtime: { getManifest: () => ({}) },
+    storage: { session: area(session), local: area(local) },
+    identity: {
+      getRedirectURL: () => 'https://abc.chromiumapp.org/',
+      launchWebAuthFlow: async (options) => {
+        flows.push(options);
+        return redirect(options);
+      },
+    },
+  };
+  const client = createGoogleClient(chrome, fetcher, {
+    webClientId: '1-web.apps.googleusercontent.com',
+  });
+  return { client, flows, local, session };
+}
+const granted = (token) =>
+  `https://abc.chromiumapp.org/#access_token=${token}&expires_in=3600&scope=${encodeURIComponent('https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.events.freebusy')}`;
+test('account picker lets the user choose a Google account and remembers it', async () => {
+  const { client, flows, local } = webFixture(
+    async (_url, options) => {
+      assert.equal(options.headers.Authorization, 'Bearer picked');
+      return json({ summary: 'Student@TAMU.edu' });
+    },
+    () => granted('picked'),
+  );
+  assert.equal(client.accountChoice(), true);
+  await client.connect();
+  const url = new URL(flows[0].url);
+  assert.equal(flows[0].interactive, true);
+  assert.match(url.searchParams.get('prompt'), /select_account/);
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://abc.chromiumapp.org/');
+  assert.equal(await client.account(), 'student@tamu.edu');
+  assert.equal(local.wacGoogleAccountHint, 'student@tamu.edu');
+  assert.equal(flows.length, 1, 'cached token is reused');
+});
+test('account picker renews silently with the remembered account', async () => {
+  let calls = 0;
+  const { client, flows, local } = webFixture(
+    async () =>
+      ++calls === 1 ? json({ error: { message: 'Expired' } }, 401) : json({ items: [] }),
+    (options) => granted(options.interactive ? 'first' : 'renewed'),
+  );
+  local.wacGoogleAccountHint = 'student@tamu.edu';
+  await client.connect();
+  await client.events('2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z');
+  const silent = new URL(flows[1].url);
+  assert.equal(flows[1].interactive, false);
+  assert.equal(silent.searchParams.get('prompt'), 'none');
+  assert.equal(silent.searchParams.get('login_hint'), 'student@tamu.edu');
+});

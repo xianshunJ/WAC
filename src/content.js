@@ -78,14 +78,63 @@
   }
   const schedule = () => {
     clearTimeout(timer);
-    timer = setTimeout(paint, 180);
+    timer = setTimeout(() => {
+      paint();
+      checkAccount();
+    }, 180);
   };
+  // Google Calendar shows the signed-in account in its account button label.
+  function pageAccount() {
+    for (const node of document.querySelectorAll(
+      'a[aria-label*="@"], [aria-label*="Google Account"]',
+    )) {
+      const match = node
+        .getAttribute('aria-label')
+        ?.match(/[^\s()<>@,;:]+@[^\s()<>@,;:]+\.[a-z]{2,}/i);
+      if (match) return match[0].toLowerCase();
+    }
+    return null;
+  }
+  let accountDismissed = false;
+  function checkAccount() {
+    const banner = document.getElementById('wac-account-banner');
+    const viewing = pageAccount();
+    const target = index.account;
+    if (!alive || accountDismissed || !target || !viewing || viewing === target) {
+      banner?.remove();
+      return;
+    }
+    if (banner?.dataset.key === `${target}|${viewing}`) return;
+    banner?.remove();
+    const box = document.createElement('div');
+    box.id = 'wac-account-banner';
+    box.dataset.key = `${target}|${viewing}`;
+    box.setAttribute('role', 'status');
+    const text = document.createElement('p');
+    text.textContent = `WAC adds work blocks to ${target}, but this page shows ${viewing}. Your WAC events won't appear here.`;
+    const open = document.createElement('a');
+    const url = new URL('https://calendar.google.com/calendar/r');
+    url.searchParams.set('authuser', target);
+    open.href = url.href;
+    open.textContent = `Open ${target}'s calendar`;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Dismiss');
+    close.addEventListener('click', () => {
+      accountDismissed = true;
+      box.remove();
+    });
+    box.append(text, open, close);
+    document.body.append(box);
+  }
   async function refresh() {
     try {
       const reply = await chrome.runtime.sendMessage({ type: 'GET_CONTENT_STATE' });
       if (reply?.ok) {
         index = reply.data;
         schedule();
+        checkAccount();
       }
     } catch {
       // Existing Calendar tabs can outlive an extension reload.
@@ -94,6 +143,7 @@
       clearTimeout(timer);
       document.querySelectorAll('.wac-event').forEach(cleanup);
       document.getElementById('wac-collision-banner')?.remove();
+      document.getElementById('wac-account-banner')?.remove();
     }
   }
   const observer = new MutationObserver((records) => {

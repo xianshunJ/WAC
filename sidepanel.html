@@ -85,10 +85,7 @@
           </div>
         </header>
         <section class="planner-heading">
-          <div>
-            <p class="eyebrow">YOUR WORKLOAD, IN PERSPECTIVE</p>
-            <h2>A plan you can breathe in.</h2>
-          </div>
+          <h2>A plan you can breathe in.</h2>
           <button class="button primary" id="new-task">+ Add task</button>
         </section>
         <div id="workload-notice" class="notice" hidden></div>
@@ -98,13 +95,12 @@
           <div><strong id="due-count">0</strong><span>due in 7 days</span></div>
         </section>
         <section class="display-controls" aria-label="Display options">
-          <div><strong>See the effort</strong><span>One week. Three perspectives.</span></div>
+          <strong>Effort marks</strong>
           <div class="segmented" id="display-modes">
             <button data-mode="off" aria-pressed="false">Off</button
             ><button data-mode="tags" aria-pressed="false">Tags</button
             ><button data-mode="patterns" aria-pressed="true">Patterns</button>
           </div>
-          <p id="display-help">Course colors stay. Text and patterns add effort.</p>
         </section>
         <div class="list-toolbar">
           <div class="tabs" role="tablist" aria-label="Planner view">
@@ -189,30 +185,55 @@
             </div>
           </div>
         </section>
-        <section class="google-card">
-          <div class="google-card-title">
+        <section class="connections" aria-labelledby="connections-title">
+          <h3 id="connections-title">Connections</h3>
+          <article class="google-card">
             <span class="google-icon" aria-hidden="true"></span>
-            <div>
-              <strong>Bring your calendar along.</strong>
-              <p id="google-description">Try the demo, then connect your real week.</p>
+            <div class="connection-text">
+              <strong>Google Calendar</strong>
+              <p id="google-description">Not connected · demo week</p>
             </div>
-          </div>
-          <div class="google-actions">
-            <button id="connect-button" class="button secondary">
-              Connect Google Calendar <span aria-hidden="true">↗</span></button
-            ><button id="refresh-button" class="small-button" hidden>Refresh</button
-            ><button id="publish-button" class="button primary" hidden>Publish plan</button>
-          </div>
-          <p class="fine-print" id="google-note">
-            Demo plans stay on this device. Nothing is sent to Google.
-          </p>
+            <div class="google-actions">
+              <button
+                id="connect-button"
+                class="button secondary"
+                aria-label="Connect Google Calendar"
+              >
+                Connect</button
+              ><button id="refresh-button" class="small-button" hidden>Refresh</button
+              ><button id="publish-button" class="button primary" hidden>Publish</button>
+            </div>
+            <p class="fine-print" id="google-note" hidden></p>
+          </article>
+          <article class="google-card ai-card">
+            <span class="ai-icon" aria-hidden="true"
+              ><svg viewBox="0 0 24 24" width="18" height="18">
+                <path
+                  d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"
+                  fill="currentColor"
+                  opacity=".6"
+                /></svg
+            ></span>
+            <div class="connection-text">
+              <strong>AI estimates</strong>
+              <p id="ai-description">Optional · TAMU AI Chat or any OpenAI-compatible API</p>
+            </div>
+            <div class="google-actions">
+              <button
+                id="ai-connect-button"
+                class="button secondary"
+                aria-describedby="ai-description"
+              >
+                <span id="ai-connect-label">Connect</span>
+              </button>
+            </div>
+            <p class="fine-print" id="ai-note" hidden></p>
+          </article>
         </section>
-        <footer class="panel-footer">
-          <span
-            ><i class="tiny-star" aria-hidden="true">✳</i> Plan the work. Keep the breathing
-            room.</span
-          ><span>WAC / HCI PROTOTYPE</span>
-        </footer>
       </aside>
     </div>
     <dialog id="profile-dialog" aria-labelledby="profile-title">
@@ -329,6 +350,7 @@
           </div>
           <button type="button" class="icon-button close-dialog" aria-label="Close">×</button>
         </div>
+        <p class="form-step-title"><span>1</span> The basics</p>
         <label
           >Assignment title<input
             name="title"
@@ -350,142 +372,162 @@
               <option value="Personal"></option></datalist></label
           ><label>Deadline<input name="due" id="task-due" type="datetime-local" required /></label>
         </div>
-        <div class="form-row">
-          <label
-            >Points<input
-              name="pointsPossible"
-              id="task-points"
-              type="number"
-              min="0"
-              max="100000"
-              step="0.01"
-              placeholder="Optional"
-          /></label>
-          <label
-            >Submission type<select name="submissionType" id="task-submission">
-              <option value="">Not set</option>
-              <option value="online_upload">File upload</option>
-              <option value="online_text_entry">Text entry</option>
-              <option value="online_quiz">Quiz</option>
-              <option value="online_url">Website URL</option>
-              <option value="discussion_topic">Discussion</option>
-              <option value="on_paper">On paper</option>
-              <option value="none">No submission</option>
-            </select></label
-          >
-        </div>
-        <label
-          >Reminders for this assignment<select name="taskReminderCount" id="task-reminders">
-            <option value="default">Use my default</option>
-            <option value="0">None</option>
-            <option value="1">1 · 10 min before</option>
-            <option value="2">2 · 10 & 30 min</option>
-            <option value="3">3 · 10, 30 & 60 min</option>
-            <option value="4">4 · also 1 day before</option>
-            <option value="5">5 · also 2 days before</option></select
-          ><span class="field-help">Uses the same times as Settings.</span></label
-        >
-        <section class="assignment-import">
-          <label
-            >Attach assignment instructions<input
-              id="assignment-file"
-              type="file"
-              accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
-          /></label>
-          <div id="attachment-details" class="attachment-details" hidden>
-            <span id="attachment-name"></span
-            ><button id="remove-attachment" type="button" class="text-button">Remove</button>
-          </div>
-          <p class="field-help">
-            PDF up to 6 MB. TXT and Markdown are added to the text below. Original files are not
-            retained; imported text stays in the instructions.
+        <section class="form-step" aria-labelledby="step-instructions">
+          <p class="form-step-title" id="step-instructions">
+            <span>2</span> What does the assignment ask for?
           </p>
-        </section>
-        <label
-          >Assignment instructions or long text<textarea
-            name="description"
-            id="task-description"
-            rows="5"
-            maxlength="60000"
-            placeholder="Paste the full assignment, rubric, or other instructions…"
-          ></textarea
-          ><span id="text-count" class="field-help">0 / 60,000 characters</span></label
-        >
-        <div class="form-row">
+          <section class="assignment-import">
+            <label
+              >Attach assignment instructions<input
+                id="assignment-file"
+                type="file"
+                accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
+            /></label>
+            <div id="attachment-details" class="attachment-details" hidden>
+              <span id="attachment-name"></span
+              ><button id="remove-attachment" type="button" class="text-button">Remove</button>
+            </div>
+            <p class="field-help">
+              PDF up to 6 MB. TXT and Markdown are added to the text below. Original files are not
+              retained; imported text stays in the instructions.
+            </p>
+          </section>
           <label
-            >Task type<select name="type" id="task-type">
-              <option value="reading">Reading + notes</option>
-              <option value="writing">Writing</option>
-              <option value="coding">Coding</option>
-              <option value="problems">Problem set</option>
-              <option value="project">Project</option>
-            </select></label
-          ><label
-            ><span id="size-label">Number of pages</span
-            ><input
-              name="size"
-              id="task-size"
-              type="number"
-              min="1"
-              max="100000"
-              value="20"
-              required
-          /></label>
-        </div>
-        <label
-          >How familiar is this work?<select name="familiarity">
-            <option value="some">Some experience</option>
-            <option value="familiar">Very familiar</option>
-            <option value="new">New to me</option>
-          </select></label
-        >
-        <div class="analysis-actions">
-          <button id="analyze-assignment" type="button" class="button secondary">
-            ✳ Analyze assignment</button
-          ><span id="analysis-progress" class="field-help" role="status" aria-live="polite"></span>
-        </div>
-        <p class="fine-print">
-          Analysis sends your instructions, any attached PDF, and your learning profile to the
-          analysis service. Review its suggestions before saving.
-        </p>
-        <p id="analysis-error" class="form-error" role="alert" hidden></p>
-        <section id="analysis-result" class="analysis-result" aria-live="polite" hidden>
-          <div class="analysis-result-heading">
-            <strong id="analysis-source">AI task draft</strong
-            ><span id="analysis-complexity"></span>
+            >Assignment instructions or long text<textarea
+              name="description"
+              id="task-description"
+              rows="5"
+              maxlength="60000"
+              placeholder="Paste the full assignment, rubric, or other instructions…"
+            ></textarea
+            ><span id="text-count" class="field-help">0 / 60,000 characters</span></label
+          >
+          <div class="analysis-actions">
+            <button id="analyze-assignment" type="button" class="button secondary">
+              ✳ <span id="analyze-label">Analyze assignment</span></button
+            ><button id="analysis-connect" type="button" class="text-button" hidden>
+              Connect an AI API</button
+            ><span
+              id="analysis-progress"
+              class="field-help"
+              role="status"
+              aria-live="polite"
+            ></span>
           </div>
-          <p id="analysis-summary"></p>
-          <div id="analysis-steps"></div>
-          <div id="analysis-context"></div>
           <p class="fine-print">
-            Complexity and time are separate judgments. You can edit the title, deadline, minutes,
-            and effort label below.
+            <span id="analysis-note"
+              >Analysis sends your instructions, any attached PDF, and your learning profile to the
+              analysis service. Review its suggestions before saving.</span
+            >
           </p>
+          <p id="analysis-error" class="form-error" role="alert" hidden></p>
+          <section id="analysis-result" class="analysis-result" aria-live="polite" hidden>
+            <div class="analysis-result-heading">
+              <strong id="analysis-source">AI task draft</strong
+              ><span id="analysis-complexity"></span>
+            </div>
+            <p id="analysis-summary"></p>
+            <div id="analysis-steps"></div>
+            <div id="analysis-context"></div>
+            <p class="fine-print">
+              Complexity and time are separate judgments. You can edit the title, deadline, minutes,
+              and effort label below.
+            </p>
+          </section>
         </section>
-        <div class="estimate-preview">
-          <div><span>Suggested estimate</span><strong id="estimate-value">—</strong></div>
-          <p id="estimate-reason"></p>
-          <small>Rule-based starting point. Your experience gets the final say.</small>
-        </div>
-        <div class="form-row">
+        <section class="form-step" aria-labelledby="step-estimate">
+          <p class="form-step-title" id="step-estimate"><span>3</span> How much effort is it?</p>
+          <div class="form-row">
+            <label
+              >Task type<select name="type" id="task-type">
+                <option value="reading">Reading + notes</option>
+                <option value="writing">Writing</option>
+                <option value="coding">Coding</option>
+                <option value="problems">Problem set</option>
+                <option value="project">Project</option>
+              </select></label
+            ><label
+              ><span id="size-label">Number of pages</span
+              ><input
+                name="size"
+                id="task-size"
+                type="number"
+                min="1"
+                max="100000"
+                value="20"
+                required
+            /></label>
+          </div>
           <label
-            >Your estimate (minutes)<input
-              name="estimateMinutes"
-              id="task-estimate"
-              type="number"
-              min="15"
-              max="2400"
-              step="1"
-              placeholder="Use suggested estimate" /></label
-          ><label
-            >Effort label<select name="effort">
-              <option value="">Automatic (time)</option>
-              <option value="low">+ Low</option>
-              <option value="medium">++ Medium</option>
-              <option value="high">+++ High</option>
+            >How familiar is this work?<select name="familiarity">
+              <option value="some">Some experience</option>
+              <option value="familiar">Very familiar</option>
+              <option value="new">New to me</option>
             </select></label
           >
-        </div>
+          <div class="estimate-preview">
+            <div><span>Suggested estimate</span><strong id="estimate-value">—</strong></div>
+            <p id="estimate-reason"></p>
+            <small>Rule-based starting point. Your experience gets the final say.</small>
+          </div>
+          <div class="form-row">
+            <label
+              >Your estimate (minutes)<input
+                name="estimateMinutes"
+                id="task-estimate"
+                type="number"
+                min="15"
+                max="2400"
+                step="1"
+                placeholder="Use suggested estimate" /></label
+            ><label
+              >Effort label<select name="effort">
+                <option value="">Automatic (time)</option>
+                <option value="low">+ Low</option>
+                <option value="medium">++ Medium</option>
+                <option value="high">+++ High</option>
+              </select></label
+            >
+          </div>
+        </section>
+        <details class="more-details">
+          <summary>Points, submission, and reminders</summary>
+          <div class="form-row">
+            <label
+              >Points<input
+                name="pointsPossible"
+                id="task-points"
+                type="number"
+                min="0"
+                max="100000"
+                step="0.01"
+                placeholder="Optional"
+            /></label>
+            <label
+              >Submission type<select name="submissionType" id="task-submission">
+                <option value="">Not set</option>
+                <option value="online_upload">File upload</option>
+                <option value="online_text_entry">Text entry</option>
+                <option value="online_quiz">Quiz</option>
+                <option value="online_url">Website URL</option>
+                <option value="discussion_topic">Discussion</option>
+                <option value="on_paper">On paper</option>
+                <option value="none">No submission</option>
+              </select></label
+            >
+          </div>
+          <label
+            >Reminders for this assignment<select name="taskReminderCount" id="task-reminders">
+              <option value="default">Use my default</option>
+              <option value="0">None</option>
+              <option value="1">1 · 10 min before</option>
+              <option value="2">2 · 10 & 30 min</option>
+              <option value="3">3 · 10, 30 & 60 min</option>
+              <option value="4">4 · also 1 day before</option>
+              <option value="5">5 · also 2 days before</option></select
+            ><span class="field-help">Uses the same times as Settings.</span></label
+          >
+        </details>
         <p id="task-error" class="form-error" role="alert" hidden></p>
         <div class="dialog-footer">
           <button type="button" class="button ghost close-dialog">Cancel</button
@@ -558,6 +600,7 @@
         The work blocks below will be added to your <strong>primary Google Calendar</strong>.
         Existing events stay as they are.
       </p>
+      <p id="publish-account" class="field-help"></p>
       <div id="publish-list" class="proposal-list"></div>
       <p class="fine-print">
         WAC checks for conflicts again before publishing. Assignments and deadline markers remain in
@@ -625,12 +668,21 @@
         <label class="checkbox-label"
           ><input name="weekends" type="checkbox" /> Include weekends when finding time</label
         >
-        <p class="fine-print">
-          Daily limit counts WAC work blocks, and it also marks a day whose assignment estimates
-          exceed it. Busy-time checks cover your primary Google Calendar only. Settings affect new
-          plans and new Google events. An assignment can use its own reminder count instead of this
-          default.
-        </p>
+        <p class="fine-print">Settings apply to new plans and new Google events.</p>
+        <div class="learning-summary">
+          <strong>Learning from your time</strong>
+          <p id="learning-status" class="field-help"></p>
+          <button type="button" id="clear-history" class="text-button danger" hidden>
+            Clear history
+          </button>
+        </div>
+        <button
+          type="button"
+          id="settings-ai-button"
+          class="button secondary profile-settings-button"
+        >
+          AI assistant: <span id="settings-ai-status">not connected</span>
+        </button>
         <details id="calendar-guide">
           <summary>How to connect Google Calendar</summary>
           <ol>
@@ -658,6 +710,10 @@
             Connect Google Calendar
           </button>
         </details>
+        <p id="account-note" class="fine-print" hidden></p>
+        <button type="button" id="switch-account-button" class="button secondary" hidden>
+          Use a different Google account
+        </button>
         <button type="button" id="disconnect-button" class="text-button danger" hidden>
           Disconnect Google Calendar
         </button>
@@ -665,6 +721,122 @@
         <div class="dialog-footer">
           <button type="button" class="button ghost close-dialog">Cancel</button
           ><button type="submit" class="button primary">Save preferences</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="ai-dialog" aria-labelledby="ai-title">
+      <form id="ai-form">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow">A SECOND OPINION ON YOUR TIME</p>
+            <h2 id="ai-title">Connect an AI API.</h2>
+          </div>
+          <button type="button" class="icon-button close-dialog" aria-label="Close">×</button>
+        </div>
+        <p class="muted">
+          WAC uses the model to read assignment instructions, break the work into steps, and suggest
+          a time range and focus-block length. You still review every estimate.
+        </p>
+        <label
+          >Provider<select name="preset" id="ai-preset">
+            <option value="tamu">TAMU AI Chat (recommended for TAMU students)</option>
+            <option value="openai">OpenAI</option>
+            <option value="custom">Other OpenAI-compatible API</option>
+          </select></label
+        >
+        <p class="field-help" id="ai-key-help"></p>
+        <a id="ai-info-link" class="text-link" href="#" target="_blank" rel="noopener noreferrer"
+          >About this service ↗</a
+        >
+        <label
+          >API base URL<input
+            name="baseUrl"
+            id="ai-base-url"
+            type="url"
+            required
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="https://chat-api.tamu.ai/openai"
+          /><span class="field-help">The address before /chat/completions.</span></label
+        >
+        <label
+          >API key<span class="secret-field"
+            ><input
+              name="apiKey"
+              id="ai-api-key"
+              type="password"
+              required
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="Paste your key"
+            /><button type="button" id="ai-toggle-key" class="small-button" aria-pressed="false">
+              Show
+            </button></span
+          ></label
+        >
+        <div class="ai-test-row">
+          <button type="button" id="ai-test" class="button secondary">Test &amp; load models</button
+          ><span id="ai-test-status" class="field-help" role="status" aria-live="polite"></span>
+        </div>
+        <label
+          >Model<input
+            name="model"
+            id="ai-model"
+            list="ai-model-list"
+            required
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Load models, then pick one"
+          /><datalist id="ai-model-list"></datalist
+          ><span class="field-help"
+            >A larger model (for example Claude Opus or Sonnet) gives more careful breakdowns.</span
+          ></label
+        >
+        <p class="fine-print">
+          When you choose Analyze, WAC sends the assignment text, any attached PDF, and your
+          learning profile to this service. Calendar events and Google tokens are never sent.
+        </p>
+        <p id="ai-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-footer">
+          <button type="button" id="ai-disconnect" class="text-button danger" hidden>
+            Disconnect</button
+          ><button type="button" class="button ghost close-dialog">Cancel</button
+          ><button type="submit" class="button primary" id="ai-save">Save connection</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="actual-dialog" aria-labelledby="actual-title">
+      <form id="actual-form">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow">NICE WORK</p>
+            <h2 id="actual-title">How long did it actually take?</h2>
+          </div>
+          <button type="button" class="icon-button close-dialog" aria-label="Close">×</button>
+        </div>
+        <p id="actual-task" class="muted"></p>
+        <div class="actual-input">
+          <label
+            >Hours<input name="hours" id="actual-hours" type="number" min="0" max="48" step="1"
+          /></label>
+          <label
+            >Minutes<input
+              name="minutes"
+              id="actual-minutes"
+              type="number"
+              min="0"
+              max="59"
+              step="5"
+          /></label>
+        </div>
+        <div class="actual-presets" id="actual-presets"></div>
+        <p class="field-help">
+          WAC uses this to tune your next estimates for this kind of work. It stays on this device.
+        </p>
+        <p id="actual-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-footer">
+          <button type="button" id="actual-skip" class="button ghost">Skip</button
+          ><button type="submit" class="button primary">Save and complete</button>
         </div>
       </form>
     </dialog>

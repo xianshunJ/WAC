@@ -78,7 +78,7 @@ try {
     120,
   );
   await page.getByRole('tab', { name: /Assignments/ }).click();
-  await taskCard.getByRole('button', { name: /Edit User test/ }).click();
+  await taskCard.getByRole('button', { name: /Open User test/ }).click();
   await page.locator('#task-estimate').fill('60');
   await page.getByRole('button', { name: 'Save assignment', exact: true }).click();
   await page.waitForSelector('#task-error:not([hidden])');

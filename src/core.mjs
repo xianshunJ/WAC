@@ -1,8 +1,10 @@
 import { profileFactor } from './profile.mjs';
+import { calibrateMinutes, calibrationFor, calibrationNote } from './history.mjs';
 import {
   validateAnalysisResult,
   attachmentMetadata,
   MAX_TEXT_LENGTH,
+  tightRange,
 } from './analysis-contract.mjs';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -81,6 +83,7 @@ export function estimateTask({
   familiarity = 'some',
   description = '',
   profile = null,
+  history = null,
 }) {
   const rule = TYPES[type];
   if (!rule) throw new Error('Choose a task type.');
@@ -93,19 +96,22 @@ export function estimateTask({
     ? 30
     : 0;
   const personal = profileFactor(type, profile);
-  const minutes = Math.min(
+  const base = Math.min(
     2400,
     round15((rule.setup + quantity * rule.rate + research) * factor * personal),
   );
+  const calibration = history?.length ? calibrationFor(history, type) : null;
+  const minutes = calibrateMinutes(base, calibration);
+  const learned = calibrationNote(calibration);
   return {
     minutes,
-    low: round15(minutes * 0.8),
-    high: Math.min(2880, round15(minutes * 1.3)),
-    reason: `${quantity} ${quantity === 1 && rule.unit.endsWith('s') ? rule.unit.slice(0, -1) : rule.unit} × ${rule.rate} min, plus ${rule.setup} min to get started${research ? ', plus 30 min for research' : ''}${factor === 1 ? '' : `; familiarity × ${factor}`}${personal === 1 ? '' : `; your pace × ${personal}`}.`,
+    low: tightRange(minutes).low,
+    high: tightRange(minutes).high,
+    reason: `${quantity} ${quantity === 1 && rule.unit.endsWith('s') ? rule.unit.slice(0, -1) : rule.unit} × ${rule.rate} min, plus ${rule.setup} min to get started${research ? ', plus 30 min for research' : ''}${factor === 1 ? '' : `; familiarity × ${factor}`}${personal === 1 ? '' : `; your pace × ${personal}`}.${learned ? ` ${learned}` : ''}`,
     source: 'Rule-based estimate · editable, not a measured prediction',
   };
 }
-export function validateTask(input, previous = null, profile = null) {
+export function validateTask(input, previous = null, profile = null, history = null) {
   const title = String(input.title || '')
     .trim()
     .slice(0, 160);
@@ -126,7 +132,7 @@ export function validateTask(input, previous = null, profile = null) {
   const analysis = analysisInput
     ? {
         ...validateAnalysisResult(analysisInput),
-        provider: ['gemini', 'demo'].includes(analysisInput.provider)
+        provider: ['gemini', 'demo', 'connected'].includes(analysisInput.provider)
           ? analysisInput.provider
           : 'gemini',
         model: String(analysisInput.model || '').slice(0, 100),
@@ -144,7 +150,7 @@ export function validateTask(input, previous = null, profile = null) {
             ? 'Demo analysis · no AI call made'
             : 'AI estimate · editable, not a measured prediction',
       }
-    : estimateTask({ type, size, familiarity, description, profile });
+    : estimateTask({ type, size, familiarity, description, profile, history });
   const minutes =
     input.estimateMinutes == null || input.estimateMinutes === ''
       ? estimate.minutes
@@ -593,6 +599,7 @@ export function initialState(now = new Date()) {
     settings: { ...DEFAULT_SETTINGS },
     google: { connected: false },
     calendarEvents: [],
+    history: [],
     demoAnchor: now.toISOString(),
     demoRevision: DEMO_REVISION,
   };

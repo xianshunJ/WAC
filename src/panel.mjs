@@ -8,8 +8,25 @@ import {
   WORK_BLOCK_DRAG_TEXT,
 } from './calendar-navigation.mjs';
 import { DEFAULT_PROFILE } from './profile.mjs';
+import { calibrateAnalysis, calibrationFor, calibrationNote, learnFactors } from './history.mjs';
 import { analyzeAssignment } from './analysis-client.mjs';
-import { attachmentMetadata, MAX_TEXT_LENGTH, MAX_FILE_BYTES } from './analysis-contract.mjs';
+import {
+  AI_PRESETS,
+  DEFAULT_AI_CONNECTION,
+  analyzeWithConnection,
+  clearConnection,
+  listModels,
+  loadConnection,
+  maskKey,
+  normalizeBaseUrl,
+  saveConnection,
+} from './ai-connection.mjs';
+import {
+  attachmentMetadata,
+  MAX_TEXT_LENGTH,
+  MAX_FILE_BYTES,
+  tightRange,
+} from './analysis-contract.mjs';
 import {
   TYPES,
   estimateTask,
@@ -42,9 +59,22 @@ const timeLabel = (date) =>
   new Date(date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const longDate = (date) =>
   new Date(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+// A narrow side panel shows five days so each column stays readable.
+const narrowCalendar = matchMedia('(max-width: 699px)');
+const visibleDays = () => (narrowCalendar.matches ? 5 : 7);
+// First visible day that keeps `date` on screen: Monday, or later in narrow
+// view when the date is on a weekend.
+function weekStartFor(date) {
+  const monday = startOfWeek(date);
+  if (!narrowCalendar.matches) return monday;
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  const offset = Math.round((day - monday) / 86400000);
+  return offset < 5 ? monday : addDays(monday, offset - 4);
+}
 let state,
   configured = false,
-  week = startOfWeek(new Date());
+  week = weekStartFor(new Date());
 let weekFocused = false,
   popover = null,
   suppressClick = false,
@@ -55,6 +85,9 @@ let editId = null,
   activeTab = 'tasks';
 let toastTimer, refreshTimer, confirmCallback;
 let calendarDrag;
+let accountChoice = false;
+let aiConnection = null,
+  aiTestGeneration = 0;
 let draftAnalysis = null,
   attachedFile = null,
   attachedMetadata = null,
@@ -80,6 +113,7 @@ async function refresh() {
   const result = await send('GET_STATE');
   state = result.state;
   configured = result.configured;
+  accountChoice = result.accountChoice;
   render();
 }
 async function work(button, action, errorSelector) {
@@ -121,13 +155,12 @@ function renderTask(task) {
   const mode = state.settings.visualMode;
   const hasPublished = state.blocks.some((b) => b.taskId === task.id && b.googleEventId);
   return `<article class="task-card ${task.completed ? 'completed' : ''}" style="--course-color:${escape(task.color)}">
-    <div class="task-top"><span class="course-label">${escape(task.course)}</span>${dueText(task)}</div>
-    <div class="task-heading"><button class="complete-button" data-action="complete" data-id="${task.id}" aria-pressed="${task.completed}" aria-label="${task.completed ? 'Mark incomplete' : 'Complete'}: ${escape(task.title)}">${task.completed ? '<span>✓</span>' : ''}</button><h3>${escape(task.title)}${mode !== 'off' ? `<span class="effort-badge ${task.effort}" title="${tierLabel(task.effort)} effort">${tierTag(task.effort)} ${tierLabel(task.effort)}</span>` : ''}</h3></div>
-    <div class="task-meta"><span>${formatMinutes(task.estimateMinutes)} ${task.analysis ? (task.analysis.estimate.minutes !== task.estimateMinutes ? 'your estimate' : task.analysis.provider === 'demo' ? 'demo estimate' : 'AI estimate') : 'estimated'}</span><span class="dot"></span><span>${planned ? `${formatMinutes(planned)} planned` : 'Not planned yet'}</span>${canvasMeta(task)}</div>
-    ${task.analysis ? `<p class="task-analysis-note">${task.analysis.provider === 'demo' ? 'Demo draft · no AI call' : `Complexity: ${escape(task.analysis.complexity)}`} · suggested range ${formatMinutes(task.analysis.estimate.lowMinutes)}–${formatMinutes(task.analysis.estimate.highMinutes)}</p>` : ''}
-    ${task.attachment ? `<p class="task-attachment">Attachment: ${escape(task.attachment.name)} · name only, not the file</p>` : ''}
+    <div class="task-top"><span class="course-label">${escape(task.course)}</span><span class="task-top-right">${dueText(task)}<button class="task-delete" data-action="delete" data-id="${task.id}" title="${hasPublished ? 'Delete published events in Calendar and refresh first' : 'Remove assignment'}" aria-label="Remove ${escape(task.title)}">×</button></span></div>
+    <div class="task-heading"><button class="complete-button" data-action="complete" data-id="${task.id}" aria-pressed="${task.completed}" aria-label="${task.completed ? 'Mark incomplete' : 'Complete'}: ${escape(task.title)}">${task.completed ? '<span>✓</span>' : ''}</button><h3><button type="button" class="task-open" data-action="edit" data-id="${task.id}" title="Open details" aria-label="Open ${escape(task.title)}">${escape(task.title)}</button></h3><button type="button" class="effort-badge ${task.effort}" data-action="inspect" data-id="${task.id}" aria-haspopup="dialog" title="Change effort" aria-label="${tierLabel(task.effort)} effort. Change effort for ${escape(task.title)}">${tierTag(task.effort)} ${tierLabel(task.effort)} <span aria-hidden="true">▾</span></button></div>
+    ${task.analysis ? `<p class="task-analysis-note">${task.analysis.provider === 'demo' ? 'Demo draft · no AI call' : `${task.analysis.provider === 'connected' ? `✳ ${escape(task.analysis.model || 'AI')} · ` : ''}Complexity: ${escape(task.analysis.complexity)}`} · ${formatMinutes(task.analysis.estimate.lowMinutes)}–${formatMinutes(task.analysis.estimate.highMinutes)}</p>` : ''}
+    ${task.attachment ? `<p class="task-attachment">📎 ${escape(task.attachment.name)}</p>` : ''}
     ${planned ? `<div class="progress-track" aria-label="${Math.min(100, Math.round((planned / task.estimateMinutes) * 100))}% planned"><span style="width:${Math.min(100, (planned / task.estimateMinutes) * 100)}%"></span></div>` : ''}
-    <div class="task-bottom"><div class="effort-chips" aria-label="Override effort for ${escape(task.title)}">${['low', 'medium', 'high'].map((t) => `<button data-action="effort" data-id="${task.id}" data-effort="${t}" aria-label="${t} effort: ${escape(task.title)}" aria-pressed="${task.effort === t}">${tierTag(t)}</button>`).join('')}</div><button class="task-edit" data-action="edit" data-id="${task.id}" title="Edit assignment" aria-label="Edit ${escape(task.title)}">Edit</button><button class="task-delete" data-action="delete" data-id="${task.id}" title="${hasPublished ? 'Delete published events in Calendar and refresh first' : 'Remove assignment'}" aria-label="Remove ${escape(task.title)}">×</button><button class="plan-button" data-action="plan" data-id="${task.id}" ${task.completed || planned >= task.estimateMinutes ? 'disabled' : ''}>${planned >= task.estimateMinutes ? '✓ Planned' : 'Find time ↗'}</button></div>
+    <div class="task-bottom"><div class="task-meta"><span>${formatMinutes(task.estimateMinutes)} ${task.analysis ? (task.analysis.estimate.minutes !== task.estimateMinutes ? 'your estimate' : task.analysis.provider === 'demo' ? 'demo estimate' : 'AI estimate') : 'estimated'}</span><span class="dot"></span><span>${planned ? `${formatMinutes(planned)} planned` : 'Not planned'}</span>${canvasMeta(task)}</div><div class="task-actions"><button class="plan-button" data-action="plan" data-id="${task.id}" ${task.completed || planned >= task.estimateMinutes ? 'disabled' : ''}>${planned >= task.estimateMinutes ? '✓ Planned' : 'Find time ↗'}</button></div></div>
   </article>`;
 }
 function safeGoogleLink(url) {
@@ -163,7 +196,7 @@ function render() {
     const upcoming = state.tasks
       .filter((task) => !task.completed && new Date(task.due) >= thisWeek)
       .sort((a, b) => new Date(a.due) - new Date(b.due))[0];
-    if (!visible && upcoming) week = startOfWeek(new Date(upcoming.due));
+    if (!visible && upcoming) week = weekStartFor(new Date(upcoming.due));
   }
   paintWorkloadNotice();
   const sorted = [...state.tasks].sort(
@@ -191,25 +224,24 @@ function render() {
     : '<div class="empty-state"><strong>Start small. Start a little earlier.</strong>Choose “Find time” on an assignment to break it into manageable work blocks.</div>';
   for (const button of document.querySelectorAll('[data-mode]'))
     button.setAttribute('aria-pressed', button.dataset.mode === state.settings.visualMode);
-  $('#display-help').textContent = {
-    off: 'Effort marks are hidden. Names, times, and the busy-day note stay.',
-    tags: 'Effort in words and symbols, alongside course colors.',
-    patterns: 'Course colors stay. Text and patterns add effort.',
-  }[state.settings.visualMode];
   $('#connection-status').classList.toggle('connected', state.google.connected);
   $('#connection-status').innerHTML =
     `<i></i> ${state.google.connected ? 'Google connected' : 'Demo workspace'}`;
+  $('#connection-status').title = state.google.account
+    ? `WAC reads and writes the primary calendar of ${state.google.account}`
+    : '';
   $('#google-description').textContent = state.google.connected
-    ? 'Your primary calendar helps us find free time.'
-    : 'Try the demo, then connect your real week.';
+    ? state.google.account
+      ? state.google.account
+      : 'Connected'
+    : 'Not connected · demo week';
   $('#connect-button').hidden = state.google.connected;
   $('#refresh-button').hidden = !state.google.connected;
   $('#publish-button').hidden = !state.google.connected;
   $('#publish-button').disabled = !state.blocks.some((b) => !b.googleEventId);
-  $('#google-note').textContent = state.google.connected
-    ? 'Plans stay local until you publish. Refresh after moving events in Google Calendar.'
-    : 'Demo plans stay on this device. Nothing is sent to Google.';
+  document.querySelector('.google-card').classList.toggle('connected', state.google.connected);
   updateConnectionGuide();
+  renderAiConnection();
   renderCalendar();
   if (popover) renderPopover();
 }
@@ -224,14 +256,10 @@ function paintWorkloadNotice() {
     const unplanned = nextCollision.tasks.some(
       (task) => plannedMinutes(task.id, state.blocks) < task.estimateMinutes,
     );
-    const advice = unplanned
-      ? 'Use Find time on each one. Work is spread across earlier open time, and the due day is used only when earlier days are full.'
-      : isExtension
-        ? 'Use Earlier on a work block if you want it sooner.'
-        : 'Drag a work block if you want it sooner.';
-    const showWeek = startOfWeek(when).getTime() !== week.getTime();
+    const advice = unplanned ? 'Use Find time to start earlier.' : '';
+    const showWeek = when < week || when >= addDays(week, visibleDays());
     $('#workload-notice').innerHTML =
-      `<strong>A busy ${escape(when.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))}.</strong> ${nextCollision.tasks.length} deadlines, ${formatMinutes(nextCollision.minutes)} estimated effort on the same day. ${advice}${showWeek ? ` <button type="button" class="text-button" data-action="show-day" data-day="${escape(nextCollision.day)}">Show that week</button>` : ''}`;
+      `<strong>Busy ${escape(when.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))}</strong> ${nextCollision.tasks.length} deadlines · ${formatMinutes(nextCollision.minutes)} of work. ${advice}${showWeek ? ` <button type="button" class="text-button" data-action="show-day" data-day="${escape(nextCollision.day)}">Show that week</button>` : ''}`;
   } else if (overdue)
     $('#workload-notice').textContent =
       `${overdue} overdue assignment${overdue > 1 ? 's' : ''}. Update the deadline before finding new work time.`;
@@ -240,14 +268,15 @@ function renderCalendar() {
   for (const root of document.querySelectorAll('[data-calendar-root]')) paintWeek(root);
 }
 function paintWeek(root) {
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
+  if (!narrowCalendar.matches) week = startOfWeek(week);
+  const days = Array.from({ length: visibleDays() }, (_, i) => addDays(week, i));
   const today = dayKey(new Date());
   const title = root.querySelector('[data-week-title]');
   if (title)
     title.textContent = `${week.toLocaleDateString('en-US', { month: 'long' })} ${week.getFullYear()}`;
   const subtitle = root.querySelector('[data-week-subtitle]');
   if (subtitle)
-    subtitle.textContent = `${dateLabel(week)} – ${dateLabel(days[6])} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
+    subtitle.textContent = `${dateLabel(week)} – ${dateLabel(days.at(-1))} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   const mode = state.settings.visualMode;
   const busy = state.google.connected ? state.calendarEvents.filter((e) => !e.wac) : demoBusy(week);
   const events = [
@@ -269,6 +298,7 @@ function paintWeek(root) {
           .join('')}</div>`
       : '';
   const grid = root.querySelector('[data-calendar]');
+  grid?.style.setProperty('--days', days.length);
   if (grid)
     grid.innerHTML = `<div class="week-head"><div></div>${days.map((day) => `<div class="day-heading ${dayKey(day) === today ? 'today' : ''}"><span>${day.toLocaleDateString('en-US', { weekday: 'short' })}</span><strong>${day.getDate()}</strong></div>`).join('')}</div>
     ${loadRow}<div class="week-deadlines"><div class="deadline-gutter">DUE</div>${days
@@ -342,13 +372,13 @@ function paintWeek(root) {
   const note = root.querySelector('[data-calendar-note]');
   if (note)
     note.textContent = state.google.connected
-      ? 'Primary Google Calendar · use Refresh to pull changes.'
-      : 'Sample classes help make the demo realistic.';
+      ? 'From your primary Google Calendar'
+      : 'Sample classes (demo)';
   const hint = root.querySelector('[data-calendar-hint]');
   if (hint)
     hint.textContent = state.blocks.some((block) => !block.googleEventId)
-      ? 'Drag a work block to another open time.'
-      : 'Time for life, too.';
+      ? 'Drag a block to move it'
+      : '';
   const busyButton = root.querySelector('[data-week-nav="busy"]');
   const nextHit = collisions[0];
   if (busyButton) {
@@ -380,9 +410,11 @@ function updateEstimate() {
           low: draftAnalysis.estimate.lowMinutes,
           high: draftAnalysis.estimate.highMinutes,
           minutes: draftAnalysis.estimate.minutes,
-          reason: draftAnalysis.reasons.join(' '),
+          reason: [draftAnalysis.reasons.join(' '), draftAnalysis.learnedNote]
+            .filter(Boolean)
+            .join(' '),
         }
-      : estimateTask({ ...data, profile: state.profile });
+      : estimateTask({ ...data, profile: state.profile, history: state.history });
     $('#estimate-value').textContent =
       `${formatMinutes(estimate.low)}–${formatMinutes(estimate.high)}`;
     $('#estimate-reason').textContent = estimate.reason;
@@ -437,6 +469,13 @@ function openTask(id = null) {
     ? String(task.reminderCount)
     : 'default';
   $('#task-due').value = localInput(task ? new Date(task.due) : atHour(addDays(new Date(), 3), 23));
+  document.querySelector('.more-details').open = Boolean(
+    task &&
+    (task.pointsPossible != null ||
+      task.submissionTypes?.length ||
+      Number.isInteger(task.reminderCount)),
+  );
+  renderAnalyzeAction();
   $('#task-error').hidden = true;
   renderAttachment();
   renderAnalysis();
@@ -462,7 +501,11 @@ function renderAnalysis() {
   $('#analysis-result').hidden = !draftAnalysis;
   if (!draftAnalysis) return;
   $('#analysis-source').textContent =
-    draftAnalysis.provider === 'demo' ? 'Demo draft · no AI call made' : 'AI task draft';
+    draftAnalysis.provider === 'demo'
+      ? 'Demo draft · no AI call made'
+      : draftAnalysis.provider === 'connected'
+        ? `AI task draft · ${draftAnalysis.model}`
+        : 'AI task draft';
   $('#analysis-complexity').textContent = `Complexity: ${draftAnalysis.complexity}`;
   $('#analysis-summary').textContent = draftAnalysis.summary;
   $('#analysis-steps').innerHTML = draftAnalysis.steps
@@ -496,6 +539,11 @@ function updateConnectionGuide() {
         ? 'Your Google Calendar is connected. Use Refresh in WAC after moving events in Google Calendar.'
         : 'Ready to connect. Continue with Google and review the permissions it requests.';
   $('#settings-connect-button').hidden = state.google.connected;
+  $('#switch-account-button').hidden = !state.google.connected || !accountChoice;
+  $('#account-note').hidden = !isExtension || !configured;
+  $('#account-note').textContent = accountChoice
+    ? `${state.google.connected && state.google.account ? `Connected as ${state.google.account}. ` : ''}Google will ask which account to use when you connect.`
+    : `WAC uses the Google account signed in to Chrome${state.google.account ? ` (${state.google.account})` : ''}. To plan with another account, open WAC in the Chrome profile for that account.`;
   $('#settings-connect-button').disabled = !isExtension || !configured;
   $('#disconnect-button').hidden = !state.google.connected;
 }
@@ -507,6 +555,7 @@ function openSettings(showConnectionGuide = false) {
       else form.elements[key].value = String(value);
     }
   updateConnectionGuide();
+  renderLearning();
   $('#calendar-guide').open = showConnectionGuide;
   $('#settings-error').hidden = true;
   $('#settings-dialog').showModal();
@@ -525,7 +574,8 @@ async function showPlan(id, button) {
   $('#plan-title').textContent = task.title;
   $('#split-mode').value = 'uniform';
   $('#custom-block-lengths').value = '';
-  $('#plan-block-length').value = task.blockMinutes || state.settings.blockMinutes;
+  $('#plan-block-length').value =
+    task.blockMinutes || task.analysis?.suggestedBlockMinutes || state.settings.blockMinutes;
   $('#proposal-list').innerHTML = '';
   $('#save-plan').disabled = true;
   $('#plan-error').hidden = true;
@@ -634,7 +684,12 @@ document.addEventListener('click', (event) => {
     close.closest('dialog').close();
     return;
   }
-  const button = event.target.closest('[data-action]');
+  let button = event.target.closest('[data-action]');
+  // The whole assignment card opens its details; its own buttons keep their actions.
+  if (!button && !event.target.closest('a, input, select, textarea')) {
+    const card = event.target.closest('.task-card');
+    if (card) button = card.querySelector('.task-open');
+  }
   if (popover && !event.target.closest('#event-popover') && button?.dataset.action !== 'inspect')
     closePopover();
   if (!button) return;
@@ -644,7 +699,7 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (action === 'show-day') {
-    week = startOfWeek(dateFromKey(button.dataset.day));
+    week = weekStartFor(dateFromKey(button.dataset.day));
     setTab('calendar');
     renderCalendar();
     paintWorkloadNotice();
@@ -666,10 +721,14 @@ document.addEventListener('click', (event) => {
     work(button, async () => {
       await send('SET_EFFORT', { id, effort: button.dataset.effort });
     });
-  if (action === 'complete')
-    work(button, async () => {
-      await send('COMPLETE_TASK', { id });
-    });
+  if (action === 'complete') {
+    const task = state.tasks.find((item) => item.id === id);
+    if (task && !task.completed) openActual(task);
+    else
+      work(button, async () => {
+        await send('COMPLETE_TASK', { id });
+      });
+  }
   if (action === 'delete')
     confirmAction(
       'Remove this assignment?',
@@ -721,7 +780,7 @@ $('#save-plan').addEventListener('click', (event) =>
         options: proposal.options,
       });
       const latest = [...proposal.blocks].sort((a, b) => new Date(b.start) - new Date(a.start))[0];
-      if (latest) week = startOfWeek(new Date(latest.start));
+      if (latest) week = weekStartFor(new Date(latest.start));
       $('#plan-dialog').close();
       setTab('plan');
       toast('Work blocks saved locally. Your breathing room is protected.');
@@ -835,7 +894,10 @@ $('#analyze-assignment').addEventListener('click', async (event) => {
   analysisAbort = abort;
   button.disabled = true;
   $('#analysis-error').hidden = true;
-  $('#analysis-progress').textContent = 'Analyzing your assignment…';
+  $('#analysis-connect').hidden = true;
+  $('#analysis-progress').textContent = aiConnection
+    ? `Asking ${aiConnection.model}… this can take up to a minute.`
+    : 'Analyzing your assignment…';
   try {
     const form = $('#task-form');
     if (attachedMetadata?.mimeType === 'application/pdf' && !attachedFile)
@@ -846,7 +908,10 @@ $('#analyze-assignment').addEventListener('click', async (event) => {
       attachedFile && attachedMetadata?.mimeType === 'application/pdf'
         ? { ...attachedMetadata, data: await fileBase64(attachedFile) }
         : null;
-    const result = await analyzeAssignment(
+    const analyze = aiConnection
+      ? (input, options) => analyzeWithConnection(input, aiConnection, options)
+      : analyzeAssignment;
+    const result = await analyze(
       {
         text: form.elements.description.value,
         attachment,
@@ -867,11 +932,15 @@ $('#analyze-assignment').addEventListener('click', async (event) => {
       throw new Error(
         'The assignment changed during analysis. Analyze again to use your updated instructions.',
       );
-    draftAnalysis = result;
+    const calibration = calibrationFor(state.history, result.type);
+    draftAnalysis = {
+      ...calibrateAnalysis(result, calibration, tightRange),
+      learnedNote: calibrationNote(calibration),
+    };
     form.elements.title.value = result.title;
     form.elements.type.value = result.type;
     form.elements.size.value = TYPES[result.type].defaultSize;
-    form.elements.estimateMinutes.value = result.estimate.minutes;
+    form.elements.estimateMinutes.value = draftAnalysis.estimate.minutes;
     form.elements.effort.value = '';
     if (result.deadline) $('#task-due').value = localInput(result.deadline);
     renderAnalysis();
@@ -885,6 +954,10 @@ $('#analyze-assignment').addEventListener('click', async (event) => {
       $('#analysis-error').textContent = error.message;
       $('#analysis-error').hidden = false;
       $('#analysis-progress').textContent = '';
+      $('#analysis-connect').hidden = false;
+      $('#analysis-connect').textContent = aiConnection
+        ? 'Check AI connection'
+        : 'Connect an AI API';
     }
   } finally {
     if (generation === analysisGeneration) {
@@ -970,12 +1043,12 @@ $('#popover-earlier').addEventListener('click', (event) => {
 document.addEventListener('click', (event) => {
   const nav = event.target.closest('[data-week-nav]');
   if (!nav) return;
-  if (nav.dataset.weekNav === 'prev') week = addDays(week, -7);
-  else if (nav.dataset.weekNav === 'next') week = addDays(week, 7);
-  else if (nav.dataset.weekNav === 'today') week = startOfWeek(new Date());
+  if (nav.dataset.weekNav === 'prev') week = addDays(week, -visibleDays());
+  else if (nav.dataset.weekNav === 'next') week = addDays(week, visibleDays());
+  else if (nav.dataset.weekNav === 'today') week = weekStartFor(new Date());
   else if (nav.dataset.weekNav === 'busy') {
     if (!nav.dataset.day) return;
-    week = startOfWeek(dateFromKey(nav.dataset.day));
+    week = weekStartFor(dateFromKey(nav.dataset.day));
   } else return;
   renderCalendar();
   paintWorkloadNotice();
@@ -1126,7 +1199,7 @@ $('#demo-button').addEventListener('click', () =>
     'Unpublished example assignments and their local plans will be replaced. Your own assignments and all published work blocks are kept.',
     async () => {
       await send('RESET_DEMO');
-      week = startOfWeek(new Date());
+      week = weekStartFor(new Date());
       toast('Example assignments refreshed.');
     },
     'Reload examples',
@@ -1185,6 +1258,235 @@ document.addEventListener('dragend', () => {
   calendarDrag = null;
   delivered.then(() => notifyCalendarDrag(drag, false)).catch(() => {});
 });
+function renderAiConnection() {
+  const connected = Boolean(aiConnection);
+  const label = connected ? AI_PRESETS[aiConnection.preset]?.label || 'AI API' : '';
+  $('#ai-connect-label').textContent = connected ? 'Manage' : 'Connect';
+  $('#ai-connect-button').setAttribute(
+    'aria-label',
+    connected ? 'Manage AI connection' : 'Connect AI API',
+  );
+  $('#ai-description').textContent = connected
+    ? `${label} · ${aiConnection.model}`
+    : 'Optional · TAMU AI Chat or any OpenAI-compatible API';
+  document.querySelector('.ai-card').classList.toggle('connected', connected);
+  $('#settings-ai-status').textContent = connected ? `${label} connected` : 'not connected';
+  renderAnalyzeAction();
+}
+function renderAnalyzeAction() {
+  $('#analyze-label').textContent = aiConnection
+    ? `Analyze with ${AI_PRESETS[aiConnection.preset]?.label || 'AI'}`
+    : 'Analyze assignment';
+  $('#analysis-note').textContent = aiConnection
+    ? `Analysis sends your instructions, any attached PDF, and your learning profile to ${new URL(aiConnection.baseUrl).host} (${aiConnection.model}). Review its suggestions before saving.`
+    : 'Analysis sends your instructions, any attached PDF, and your learning profile to the analysis service. Review its suggestions before saving.';
+  $('#analysis-connect').hidden = true;
+}
+function applyAiPreset(preset, keepUrl = false) {
+  const info = AI_PRESETS[preset] || AI_PRESETS.custom;
+  if (!keepUrl) $('#ai-base-url').value = info.baseUrl;
+  $('#ai-key-help').textContent = info.keyHelp;
+  $('#ai-info-link').hidden = !info.infoUrl;
+  if (info.infoUrl) $('#ai-info-link').href = info.infoUrl;
+}
+function openAiDialog() {
+  const current = aiConnection || DEFAULT_AI_CONNECTION;
+  const form = $('#ai-form');
+  form.reset();
+  form.elements.preset.value = current.preset;
+  applyAiPreset(current.preset);
+  $('#ai-base-url').value = current.baseUrl;
+  $('#ai-api-key').value = current.apiKey;
+  $('#ai-api-key').type = 'password';
+  $('#ai-toggle-key').textContent = 'Show';
+  $('#ai-toggle-key').setAttribute('aria-pressed', 'false');
+  $('#ai-model').value = current.model;
+  $('#ai-model-list').innerHTML = '';
+  $('#ai-test-status').textContent = aiConnection
+    ? `Connected with key ${maskKey(aiConnection.apiKey)}.`
+    : '';
+  $('#ai-error').hidden = true;
+  $('#ai-disconnect').hidden = !aiConnection;
+  aiTestGeneration++;
+  $('#ai-dialog').showModal();
+}
+// Extension pages need host access to call an API that does not send CORS
+// headers. Ask only for the one origin the user entered, at connect time.
+async function ensureAiHostAccess(baseUrl) {
+  if (!isExtension || !chrome.permissions) return;
+  const origins = [`${new URL(baseUrl).origin}/*`];
+  if (await chrome.permissions.contains({ origins })) return;
+  if (!(await chrome.permissions.request({ origins })))
+    throw new Error('WAC needs permission to contact this AI service. Try again and choose Allow.');
+}
+function aiFormValue() {
+  const form = $('#ai-form');
+  return {
+    preset: form.elements.preset.value,
+    baseUrl: form.elements.baseUrl.value,
+    apiKey: form.elements.apiKey.value,
+    model: form.elements.model.value,
+  };
+}
+$('#ai-connect-button').addEventListener('click', openAiDialog);
+$('#settings-ai-button').addEventListener('click', () => {
+  $('#settings-dialog').close();
+  openAiDialog();
+});
+$('#analysis-connect').addEventListener('click', openAiDialog);
+$('#ai-preset').addEventListener('change', (event) => {
+  applyAiPreset(event.target.value);
+  $('#ai-model').value = '';
+  $('#ai-model-list').innerHTML = '';
+  $('#ai-test-status').textContent = '';
+});
+$('#ai-toggle-key').addEventListener('click', (event) => {
+  const show = $('#ai-api-key').type === 'password';
+  $('#ai-api-key').type = show ? 'text' : 'password';
+  event.currentTarget.textContent = show ? 'Hide' : 'Show';
+  event.currentTarget.setAttribute('aria-pressed', String(show));
+});
+$('#ai-test').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  const generation = ++aiTestGeneration;
+  button.disabled = true;
+  $('#ai-error').hidden = true;
+  $('#ai-test-status').textContent = 'Checking your key…';
+  try {
+    const value = aiFormValue();
+    await ensureAiHostAccess(normalizeBaseUrl(value.baseUrl));
+    const models = await listModels(value);
+    if (generation !== aiTestGeneration) return;
+    $('#ai-model-list').innerHTML = models
+      .map((id) => `<option value="${escape(id)}"></option>`)
+      .join('');
+    if (!models.includes($('#ai-model').value)) $('#ai-model').value = models[0];
+    $('#ai-test-status').textContent =
+      `Key works. ${models.length} model${models.length === 1 ? '' : 's'} available.`;
+  } catch (error) {
+    if (generation !== aiTestGeneration) return;
+    $('#ai-test-status').textContent = '';
+    $('#ai-error').textContent = error.message;
+    $('#ai-error').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#ai-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('#ai-save');
+  button.disabled = true;
+  $('#ai-error').hidden = true;
+  try {
+    const value = aiFormValue();
+    await ensureAiHostAccess(normalizeBaseUrl(value.baseUrl));
+    aiConnection = await saveConnection(value);
+    $('#ai-dialog').close();
+    renderAiConnection();
+    toast(`AI connected. Analyze assignment now uses ${aiConnection.model}.`);
+  } catch (error) {
+    $('#ai-error').textContent = error.message;
+    $('#ai-error').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#ai-disconnect').addEventListener('click', async () => {
+  await clearConnection();
+  aiConnection = null;
+  $('#ai-dialog').close();
+  renderAiConnection();
+  toast('AI disconnected. Your saved estimates are kept.');
+});
+let actualTaskId = null;
+function setActual(minutes) {
+  $('#actual-hours').value = Math.floor(minutes / 60);
+  $('#actual-minutes').value = minutes % 60;
+}
+function openActual(task) {
+  actualTaskId = task.id;
+  $('#actual-task').textContent =
+    `${task.title} · estimated ${formatMinutes(task.estimateMinutes)}`;
+  setActual(task.estimateMinutes);
+  const presets = [0.75, 1, 1.25, 1.5].map((n) =>
+    Math.max(15, Math.round((task.estimateMinutes * n) / 15) * 15),
+  );
+  $('#actual-presets').innerHTML = [...new Set(presets)]
+    .map(
+      (m) =>
+        `<button type="button" class="small-button" data-actual="${m}">${formatMinutes(m)}</button>`,
+    )
+    .join('');
+  $('#actual-error').hidden = true;
+  $('#actual-dialog').showModal();
+  $('#actual-hours').select();
+}
+$('#actual-presets').addEventListener('click', (event) => {
+  const preset = event.target.closest('[data-actual]');
+  if (preset) setActual(Number(preset.dataset.actual));
+});
+function completeWithActual(actualMinutes, button) {
+  const id = actualTaskId;
+  work(
+    button,
+    async () => {
+      const latest = await send('COMPLETE_TASK', {
+        id,
+        ...(actualMinutes == null ? {} : { actualMinutes }),
+      });
+      $('#actual-dialog').close();
+      const task = latest.tasks.find((item) => item.id === id);
+      if (actualMinutes == null || !task) {
+        toast('Marked complete.');
+        return;
+      }
+      const note = calibrationNote(calibrationFor(latest.history, task.type));
+      toast(
+        note
+          ? `Done. Next ${task.type} estimates: ${note.charAt(0).toLowerCase()}${note.slice(1)}`
+          : 'Done. Your estimate was right on.',
+      );
+    },
+    '#actual-error',
+  );
+}
+$('#actual-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const minutes =
+    Number($('#actual-hours').value || 0) * 60 + Number($('#actual-minutes').value || 0);
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 2880) {
+    $('#actual-error').textContent = 'Enter between 5 minutes and 48 hours.';
+    $('#actual-error').hidden = false;
+    return;
+  }
+  completeWithActual(minutes, event.submitter);
+});
+$('#actual-skip').addEventListener('click', (event) =>
+  completeWithActual(null, event.currentTarget),
+);
+function renderLearning() {
+  const history = state.history || [];
+  const learned = learnFactors(history);
+  const types = Object.entries(learned.byType)
+    .map(([type, item]) => `${type} ×${item.factor.toFixed(2)} (${item.count})`)
+    .join(' · ');
+  $('#learning-status').textContent = history.length
+    ? `${history.length} finished assignment${history.length === 1 ? '' : 's'} recorded: ${types}. New estimates use these factors.`
+    : 'When you finish an assignment, tell WAC how long it took. Estimates adjust from the next one on.';
+  $('#clear-history').hidden = !history.length;
+}
+$('#clear-history').addEventListener('click', () => {
+  $('#settings-dialog').close();
+  confirmAction(
+    'Clear time history?',
+    'New estimates go back to the defaults. Your assignments are not changed.',
+    async () => {
+      await send('CLEAR_HISTORY');
+      toast('Time history cleared.');
+    },
+    'Clear history',
+  );
+});
 function connectCalendar(event, fromSettings = false) {
   if (!isExtension || !configured) {
     openSettings(true);
@@ -1193,13 +1495,35 @@ function connectCalendar(event, fromSettings = false) {
   work(
     event.currentTarget,
     async () => {
-      await send('CONNECT');
+      await send('CONNECT', { selectAccount: true });
       if (fromSettings) $('#settings-dialog').close();
-      toast('Connected. Future plans will use your primary Google Calendar.');
+      await announceConnection();
     },
     fromSettings ? '#settings-error' : undefined,
   );
 }
+async function announceConnection() {
+  const { state: latest } = await send('GET_STATE');
+  const { account, movedBlocks, previousAccount } = latest.google;
+  toast(
+    movedBlocks
+      ? `Connected as ${account}. ${movedBlocks} work block${movedBlocks === 1 ? '' : 's'} from ${previousAccount} ${movedBlocks === 1 ? 'is' : 'are'} back in your plan. Publish to add them here.`
+      : account
+        ? `Connected as ${account}. Work blocks will go to this calendar.`
+        : 'Connected. Future plans will use your primary Google Calendar.',
+  );
+}
+$('#switch-account-button').addEventListener('click', (event) =>
+  work(
+    event.currentTarget,
+    async () => {
+      await send('CONNECT', { selectAccount: true });
+      $('#settings-dialog').close();
+      await announceConnection();
+    },
+    '#settings-error',
+  ),
+);
 $('#connect-button').addEventListener('click', (event) => connectCalendar(event));
 $('#settings-connect-button').addEventListener('click', (event) => connectCalendar(event, true));
 $('#disconnect-button').addEventListener('click', (event) =>
@@ -1228,6 +1552,9 @@ $('#publish-button').addEventListener('click', () => {
         `<div class="proposal-item"><div><strong>${escape(state.tasks.find((t) => t.id === b.taskId)?.title)}</strong><p>${escape(longDate(b.start))} · ${escape(timeLabel(b.start))}–${escape(timeLabel(b.end))}</p></div><span>${formatMinutes(blockDuration(b))}</span></div>`,
     )
     .join('');
+  $('#publish-account').textContent = state.google.account
+    ? `They will be added to the primary calendar of ${state.google.account}.`
+    : '';
   $('#confirm-publish').textContent =
     `Publish ${pending.length} work block${pending.length === 1 ? '' : 's'}`;
   $('#publish-error').hidden = true;
@@ -1239,13 +1566,18 @@ $('#confirm-publish').addEventListener('click', (event) =>
     async () => {
       await send('PUBLISH', { ids: publishingIds });
       $('#publish-dialog').close();
-      toast('Your work blocks are now on Google Calendar.');
+      toast(
+        state.google.account
+          ? `Added to ${state.google.account}'s Google Calendar. Viewing another account? Use ↗ to open this one.`
+          : 'Your work blocks are now on Google Calendar.',
+      );
     },
     '#publish-error',
   ),
 );
 $('#expand-button').addEventListener('click', (event) => {
-  if (isExtension) work(event.currentTarget, () => openGoogleCalendar());
+  if (isExtension)
+    work(event.currentTarget, () => openGoogleCalendar(undefined, state.google.account));
   else window.open(GOOGLE_CALENDAR_URL, '_blank', 'noopener');
 });
 for (const dialog of document.querySelectorAll('dialog'))
@@ -1265,10 +1597,15 @@ for (let hour = 0; hour <= 23; hour++) {
   $('#work-start').add(new Option(label, hour));
   $('#work-end').add(new Option(label, hour));
 }
+narrowCalendar.addEventListener('change', () => {
+  week = weekStartFor(week);
+  if (state) renderCalendar();
+});
 subscribe(() => {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => refresh().catch((error) => toast(error.message, true)), 80);
 });
+aiConnection = await loadConnection().catch(() => null);
 await refresh()
   .then(() => {
     if (!state.profile?.onboardingComplete) openProfile(true);

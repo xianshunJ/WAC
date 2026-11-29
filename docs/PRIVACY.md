@@ -57,6 +57,18 @@ of analysis results for up to ten minutes. Google processes requests under the a
 terms and privacy policies. Calendar events and OAuth tokens are not automatically sent to the
 analysis service.
 
+**Time history:** when a user finishes an assignment and enters how long it took, WAC stores the
+task type, the estimate, the actual minutes, and the completion time on this device. It is used only
+to adjust new estimates, is not sent to Google or any AI service, and can be cleared in Settings.
+Reopening an assignment removes its record.
+
+**Optional connected AI API:** a user may connect their own OpenAI-compatible AI API, such as TAMU
+AI Chat, by entering a base URL, an API key, and a model. The key is stored in this browser's
+extension storage and is sent only to the base URL the user entered. Chrome asks the user to allow
+WAC to contact that one host. When the user chooses Analyze, WAC sends the task instructions, any
+attached PDF, task hints, and learning profile to that service, which processes them under its own
+terms. Calendar events and Google tokens are never sent. Disconnect in WAC removes the stored key.
+
 Do not submit content to optional analysis that you do not want processed by the configured service
 and its model provider. Manual estimation and local planning can be used without AI analysis or a
 Google Calendar connection.

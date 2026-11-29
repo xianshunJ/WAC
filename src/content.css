@@ -120,3 +120,42 @@
 #wac-calendar-status.wac-calendar-error {
   background: #932b25;
 }
+
+#wac-account-banner {
+  position: fixed;
+  z-index: 2147483646;
+  left: 16px;
+  bottom: 16px;
+  max-width: 380px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  padding: 12px 14px;
+  border: 1px solid #e5c98f;
+  border-radius: 10px;
+  background: #fff8e8;
+  box-shadow: 0 8px 30px #0002;
+  font:
+    13px/1.45 Arial,
+    sans-serif;
+  color: #4a3a17;
+}
+#wac-account-banner p {
+  margin: 0;
+}
+#wac-account-banner a {
+  grid-column: 1;
+  color: #315b47;
+  font-weight: 600;
+}
+#wac-account-banner button {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+}

@@ -16,7 +16,12 @@ export async function notifyCalendarDrag(drag, active, chromeApi = globalThis.ch
     });
 }
 
-export async function openGoogleCalendar(chromeApi = globalThis.chrome) {
+export function calendarUrlFor(account) {
+  const url = new URL(GOOGLE_CALENDAR_URL + 'r');
+  if (account) url.searchParams.set('authuser', account);
+  return url.href;
+}
+export async function openGoogleCalendar(chromeApi = globalThis.chrome, account = null) {
   // Keep the user's account, date, and view when Calendar is already open.
   // Staying in this window also keeps the global WAC side panel alongside it.
   const tabs = await chromeApi.tabs.query({
@@ -27,7 +32,10 @@ export async function openGoogleCalendar(chromeApi = globalThis.chrome) {
     tabs.find((tab) => tab.active) ||
     tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
   if (existing) return chromeApi.tabs.update(existing.id, { active: true });
-  return chromeApi.tabs.create({ url: GOOGLE_CALENDAR_URL, active: true });
+  return chromeApi.tabs.create({
+    url: account ? calendarUrlFor(account) : GOOGLE_CALENDAR_URL,
+    active: true,
+  });
 }
 
 export async function showGoogleCalendarBlock(block, chromeApi = globalThis.chrome) {

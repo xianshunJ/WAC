@@ -21,6 +21,7 @@ import {
   taskReminderCount,
 } from './core.mjs';
 import { validateProfile } from './profile.mjs';
+import { forgetActual, recordActual } from './history.mjs';
 
 export function createController({ load, save, google = null, now = () => new Date() }) {
   let queue = Promise.resolve();
@@ -29,6 +30,7 @@ export function createController({ load, save, google = null, now = () => new Da
     const state = loaded || initialState(now());
     if (state.version !== 1)
       throw new Error('This data version is not supported. Export your data before upgrading.');
+    if (!Array.isArray(state.history)) state.history = [];
     const find = (id) => {
       const t = state.tasks.find((t) => t.id === id);
       if (!t) throw new Error('Assignment no longer exists.');
@@ -49,6 +51,7 @@ export function createController({ load, save, google = null, now = () => new Da
         return {
           state,
           configured: Boolean(google?.configured()),
+          accountChoice: Boolean(google?.accountChoice?.()),
           extensionId: globalThis.chrome?.runtime?.id || null,
         };
       }
@@ -69,10 +72,11 @@ export function createController({ load, save, google = null, now = () => new Da
               googleSummary,
             })),
           visualMode: state.settings.visualMode,
+          account: state.google.connected ? state.google.account || null : null,
         };
       case 'SAVE_TASK': {
         const previous = message.id ? find(message.id) : null;
-        const task = validateTask(message.task, previous, state.profile);
+        const task = validateTask(message.task, previous, state.profile, state.history);
         if (task.estimateMinutes < plannedMinutes(task.id, state.blocks))
           throw new Error(
             'Your estimate is shorter than the existing plan. Clear unpublished blocks first.',
@@ -105,8 +109,15 @@ export function createController({ load, save, google = null, now = () => new Da
       case 'COMPLETE_TASK': {
         const task = find(message.id);
         task.completed = !task.completed;
+        // Actual time teaches the next estimates; reopening a task forgets it.
+        if (task.completed && message.actualMinutes != null)
+          state.history = recordActual(state.history, task, message.actualMinutes, now());
+        if (!task.completed) state.history = forgetActual(state.history, task.id);
         return commit();
       }
+      case 'CLEAR_HISTORY':
+        state.history = [];
+        return commit();
       case 'DELETE_TASK': {
         find(message.id);
         if (state.blocks.some((b) => b.taskId === message.id && b.googleEventId))
@@ -226,18 +237,37 @@ export function createController({ load, save, google = null, now = () => new Da
       case 'CONNECT': {
         if (!google)
           throw new Error('Load this folder as a Chrome extension to connect Google Calendar.');
-        await google.connect();
+        await google.connect({ selectAccount: message.selectAccount !== false });
         await google.busy(now().toISOString(), addDays(now(), 1).toISOString());
         state.calendarEvents = await google.events(
           startOfWeek(now()).toISOString(),
           addDays(now(), 31).toISOString(),
         );
-        state.google = { connected: true, lastSynced: now().toISOString() };
+        const previous = state.google.account || null;
+        const account = await Promise.resolve(google.account?.()).catch(() => null);
+        // Events published to another account are not visible from this one.
+        // Keep them as local plans so they can be published to the new calendar.
+        let moved = 0;
+        if (previous && account && previous !== account)
+          for (const block of state.blocks)
+            if (block.googleEventId) {
+              delete block.googleEventId;
+              delete block.googleSummary;
+              delete block.htmlLink;
+              moved++;
+            }
+        state.google = {
+          connected: true,
+          account,
+          previousAccount: moved ? previous : null,
+          movedBlocks: moved,
+          lastSynced: now().toISOString(),
+        };
         return commit();
       }
       case 'DISCONNECT':
         if (google) await google.disconnect();
-        state.google = { connected: false };
+        state.google = { connected: false, account: state.google.account || null };
         state.calendarEvents = [];
         return commit();
       case 'REFRESH_CALENDAR': {
@@ -258,6 +288,8 @@ export function createController({ load, save, google = null, now = () => new Da
           startOfWeek(now()).toISOString(),
           addDays(now(), 31).toISOString(),
         );
+        state.google.account =
+          (await Promise.resolve(google.account?.()).catch(() => null)) || state.google.account;
         state.google.lastSynced = now().toISOString();
         return commit();
       }
@@ -313,6 +345,8 @@ export function createController({ load, save, google = null, now = () => new Da
           block.htmlLink = event.htmlLink;
           block.start = event.start.dateTime;
           block.end = event.end.dateTime;
+          if (!state.google.account && event.organizer?.email)
+            state.google.account = String(event.organizer.email).toLowerCase();
           await save(state); // Record each success; a failed request can be retried without duplicating events.
         }
         state.google.lastSynced = now().toISOString();

@@ -7,7 +7,31 @@ const extensionId = createHash('sha256')
   .digest('hex')
   .slice(0, 32)
   .replace(/[0-9a-f]/g, (c) => String.fromCharCode(97 + parseInt(c, 16)));
+const STORE_ID = 'jemkcnfiakblmlfoefjenckljbcngeoj';
 const clientId = process.argv[2];
+if (clientId === '--web') {
+  // Account-picker sign-in: a "Web application" client, not a secret.
+  const webId = process.argv[3] || '';
+  if (webId && !/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(webId)) {
+    console.error('Enter a valid Web application Client ID. Do not enter a client secret.');
+    process.exit(1);
+  }
+  const target = new URL('../src/google-oauth.mjs', import.meta.url);
+  const source = await readFile(target, 'utf8');
+  await writeFile(
+    target,
+    source.replace(
+      /export const WEB_CLIENT_ID = '.*';/,
+      `export const WEB_CLIENT_ID = '${webId}';`,
+    ),
+  );
+  console.log(
+    webId
+      ? `Account picker enabled. The Web client must list these Authorized redirect URIs:\n  https://${extensionId}.chromiumapp.org/\n  https://${STORE_ID}.chromiumapp.org/\nReload WAC, then Settings → Use a different Google account.`
+      : 'Account picker disabled. WAC will use the account signed in to Chrome.',
+  );
+  process.exit(0);
+}
 if (!clientId || clientId === '--id') {
   console.log(
     `Extension ID: ${extensionId}\n\nCreate a Google OAuth client of type Chrome Extension using this ID. Then run:\nnode scripts/configure-oauth.mjs YOUR_CLIENT_ID.apps.googleusercontent.com`,

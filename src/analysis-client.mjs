@@ -1,4 +1,8 @@
-import { validateAnalysisInput, validateAnalysisResult } from './analysis-contract.mjs';
+import {
+  compactAnalysis,
+  validateAnalysisInput,
+  validateAnalysisResult,
+} from './analysis-contract.mjs';
 
 export async function analyzeAssignment(input, { signal, fetcher = fetch } = {}) {
   const payload = validateAnalysisInput(input);
@@ -43,7 +47,7 @@ export async function analyzeAssignment(input, { signal, fetcher = fetch } = {})
   if (!['gemini', 'demo'].includes(body.provider))
     throw new Error('The analysis service returned an unknown result source.');
   return {
-    ...validateAnalysisResult(body.analysis),
+    ...compactAnalysis(validateAnalysisResult(body.analysis)),
     provider: body.provider,
     model: String(body.model || '').slice(0, 100),
     generatedAt: body.generatedAt || new Date().toISOString(),
