@@ -16,7 +16,7 @@ automatically.
    leading zeroes and not all zeroes.
 2. Run `npm install --package-lock-only --ignore-scripts` to refresh root version metadata. Use
    `npm ci` when installing a teammate's existing lockfile.
-3. Update `CHANGELOG.md` and relevant documentation.
+3. Update the relevant documentation.
 4. Run `npm run verify` and the browser checks appropriate to the changes.
 5. Run `npm run package:webstore` and inspect the generated archive.
 6. Open the existing WAC store item and select **Package → Upload new package**. Submit the update

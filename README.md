@@ -85,7 +85,6 @@ and generated screenshots. Building or pushing this repository does not publish 
 | [Releasing](docs/RELEASING.md)        | Versions, upload contents, development/store IDs, and OAuth          |
 | [Privacy](docs/PRIVACY.md)            | Data use, retention, optional analysis, and user controls            |
 | [Limitations](docs/LIMITATIONS.md)    | What the current course prototype supports                           |
-| [Changelog](CHANGELOG.md)             | Version history                                                      |
 
 Source folders: `src/` for the extension, `backend/` for optional analysis, `tests/` for automated
 Node checks, and `scripts/` for development and packaging tools. All project content is in English.
