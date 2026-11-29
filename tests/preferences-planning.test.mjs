@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  planAllowance,
   planTask,
   validateTask,
   DEFAULT_SETTINGS,
@@ -102,4 +103,38 @@ test('saving a customized proposal rechecks its lengths and available time', asy
   );
   await run({ type: 'SAVE_PLAN', id, blocks: proposal.blocks, options });
   assert.deepEqual(state.blocks.map(blockDuration), [25, 45, 50]);
+});
+
+test('a plan may run a little over the estimate, but not far over', () => {
+  assert.equal(planAllowance(120), 150);
+  assert.equal(planAllowance(60), 90);
+  const over = planTask(task(), [], [], DEFAULT_SETTINGS, now, { customDurations: [60, 60, 25] });
+  assert.deepEqual(over.blocks.map(blockDuration), [60, 60, 25]);
+  assert.equal(over.unplacedMinutes, 0);
+  assert.equal(over.unscheduledMinutes, 0);
+  assert.throws(
+    () => planTask(task(), [], [], DEFAULT_SETTINGS, now, { customDurations: [90, 70] }),
+    /more than 150 minutes/,
+  );
+});
+
+test('blocks placed by hand may sit outside work hours; automatic ones may not', async () => {
+  const { validatePlan } = await import('../src/core.mjs');
+  const evening = { start: '2026-10-28T21:00:00', end: '2026-10-28T21:45:00' };
+  const settings = { ...DEFAULT_SETTINGS, blockMinutes: 60 };
+  assert.throws(() => validatePlan(task(), [evening], [], [], settings, now), /work hours/);
+  const [accepted] = validatePlan(task(), [{ ...evening, manual: true }], [], [], settings, now);
+  assert.equal(accepted.start, new Date(evening.start).toISOString());
+  assert.throws(
+    () =>
+      validatePlan(
+        task(),
+        [{ start: '2026-10-28T23:30:00', end: '2026-10-29T00:15:00', manual: true }],
+        [],
+        [],
+        settings,
+        now,
+      ),
+    /end on the day it starts/,
+  );
 });

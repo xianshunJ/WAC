@@ -545,30 +545,14 @@
       </div>
       <p id="plan-description" class="muted"></p>
       <section class="split-controls">
-        <div class="form-row">
-          <label
-            >How would you like to split it?<select id="split-mode">
-              <option value="uniform">Use a focus-block length</option>
-              <option value="custom">Set each block myself</option>
-            </select></label
-          ><label id="uniform-length-label"
-            >Focus-block length (minutes)<input
-              id="plan-block-length"
-              type="number"
-              min="5"
-              max="240"
-              value="45"
-          /></label>
-        </div>
-        <label id="custom-lengths-label" hidden
-          >Block lengths, in minutes<input
-            id="custom-block-lengths"
-            placeholder="e.g. 25, 45, 50"
-            inputmode="text"
-          /><span class="field-help"
-            >Each custom block can be 5–240 minutes. A shorter total creates a partial plan.</span
-          ></label
-        >
+        <label id="uniform-length-label"
+          >Focus-block length (minutes)<input
+            id="plan-block-length"
+            type="number"
+            min="5"
+            max="240"
+            value="45"
+        /></label>
         <div id="block-presets" class="block-presets" aria-label="Common focus lengths">
           <button type="button" data-minutes="15">15 min</button
           ><button type="button" data-minutes="25">25 min</button
@@ -577,15 +561,17 @@
           ><button type="button" data-minutes="60">60 min</button
           ><button type="button" data-minutes="90">90 min</button>
         </div>
-        <p id="split-summary" class="field-help"></p>
-        <button id="update-plan" type="button" class="button secondary">Update plan</button>
       </section>
       <div id="proposal-list" class="proposal-list"></div>
+      <div class="plan-tally">
+        <button type="button" id="add-plan-block" class="text-button">+ Add block</button
+        ><span id="plan-total" role="status" aria-live="polite"></span>
+      </div>
       <div id="plan-warning" class="notice" hidden></div>
       <p id="plan-error" class="form-error" role="alert" hidden></p>
       <div class="dialog-footer">
         <button class="button ghost close-dialog">Cancel</button
-        ><button id="save-plan" class="button primary">Save local plan</button>
+        ><button id="save-plan" class="button primary">Save</button>
       </div>
     </dialog>
     <dialog id="publish-dialog" aria-labelledby="publish-title">
@@ -779,16 +765,14 @@
           ><span id="ai-test-status" class="field-help" role="status" aria-live="polite"></span>
         </div>
         <label
-          >Model<input
+          >Model<select id="ai-model-select" hidden></select
+          ><input
             name="model"
             id="ai-model"
-            list="ai-model-list"
-            required
             spellcheck="false"
             autocomplete="off"
-            placeholder="Load models, then pick one"
-          /><datalist id="ai-model-list"></datalist
-          ><span class="field-help"
+            placeholder="Choose Test &amp; load models, or type a model name"
+          /><span class="field-help"
             >A larger model (for example Claude Opus or Sonnet) gives more careful breakdowns.</span
           ></label
         >

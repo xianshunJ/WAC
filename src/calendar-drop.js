@@ -1,4 +1,10 @@
 (() => {
+  // Each extension context gets its own isolated world; run once per world.
+  if (window.__wacCalendarDrop) return;
+  window.__wacCalendarDrop = true;
+  // A reloaded extension leaves this copy orphaned. A fresh copy is injected,
+  // so an orphaned copy must stay out of the way.
+  const alive = () => Boolean(globalThis.chrome?.runtime?.id);
   const dragType = /^application\/x-wac-work-block-(\d{1,4})$/;
   const dragText = /^wac-work-block:([a-f\d-]{36})$/i;
   const columnSelector = '[role="gridcell"][data-column-index][data-datekey]';
@@ -117,7 +123,8 @@
     );
   }
 
-  function showBlock(block, scroll) {
+  // Where a block sits in the visible week grid, or just its day when not shown.
+  function slotFor(block) {
     const columns = [...document.querySelectorAll(columnSelector)].filter(calendarGrid);
     const first = columns.find((column) => column.getBoundingClientRect().width > 0);
     const grid = calendarGrid(first);
@@ -143,6 +150,13 @@
     if (!column) return { visible: false, day };
 
     const minutes = wall.getUTCHours() * 60 + wall.getUTCMinutes();
+    return { column, grid, minutes, wall, duration, day };
+  }
+
+  function showBlock(block, scroll) {
+    const place = slotFor(block);
+    if (!place.column) return place.day ? { visible: false, day: place.day } : {};
+    const { column, grid, minutes, wall, duration, day } = place;
     if (scroll) {
       const bounds = column.getBoundingClientRect();
       const clip = grid.getBoundingClientRect();
@@ -180,16 +194,18 @@
     () => {
       clearHover();
       if (preview) position(preview.marker, preview.slot, preview.duration);
+      scheduleLocal();
     },
     true,
   );
   window.addEventListener('resize', () => {
     clearHover();
     if (preview) position(preview.marker, preview.slot, preview.duration);
+    scheduleLocal();
   });
 
   function workBlockDrag(event, dropping = false) {
-    if (!event.isTrusted) return null;
+    if (!event.isTrusted || !alive()) return null;
     const transfer = event.dataTransfer;
     if (!transfer) return null;
     const type = transfer.types.find((value) => dragType.test(value));
@@ -254,16 +270,231 @@
           start: slot.start.toISOString(),
         });
         if (!reply?.ok) throw new Error(reply?.error || 'The work block could not be moved.');
-        showBlock(reply.data, false);
+        await loadLocal();
         announce(
-          `Local plan moved to ${timeLabel.format(slot.wall)}. Publish from WAC when ready.`,
+          reply.data?.proposed
+            ? `Proposed block moved to ${timeLabel.format(slot.wall)}. Save in WAC when ready.`
+            : `Local plan moved to ${timeLabel.format(slot.wall)}. Publish from WAC when ready.`,
         );
       } catch (error) {
-        announce(error.message, true);
+        announce(
+          /context invalidated|receiving end does not exist/i.test(error.message)
+            ? 'WAC was just updated. Refresh this Google Calendar tab, then drag the block again.'
+            : error.message,
+          true,
+        );
       }
     },
     true,
   );
+
+  // Unpublished WAC blocks stay drawn on the week until they are published, so
+  // several can be arranged side by side.
+  let localBlocks = [];
+  const localMarkers = new Map();
+  let localFrame = null;
+  const nextFrame = globalThis.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+  function renderLocal() {
+    localFrame = null;
+    if (!alive()) {
+      for (const marker of localMarkers.values()) marker.remove();
+      localMarkers.clear();
+      return;
+    }
+    const shown = new Set();
+    for (const block of localBlocks) {
+      const place = slotFor(block);
+      if (!place.column) continue;
+      let marker = localMarkers.get(block.id);
+      if (!marker) {
+        marker = addMarker(
+          block.proposed ? 'wac-calendar-local wac-calendar-proposal' : 'wac-calendar-local',
+        );
+        localMarkers.set(block.id, marker);
+      }
+      const label = `${timeLabel.format(place.wall)} · ${block.title} · ${block.proposed ? 'proposed' : 'local plan'}`;
+      if (marker.textContent !== label) marker.textContent = label;
+      position(marker, place, place.duration);
+      shown.add(block.id);
+    }
+    for (const [id, marker] of localMarkers)
+      if (!shown.has(id)) {
+        marker.remove();
+        localMarkers.delete(id);
+      }
+  }
+  function scheduleLocal() {
+    if (localFrame == null) localFrame = nextFrame(renderLocal);
+  }
+  // Blocks proposed in WAC's open Find time dialog, not saved yet.
+  async function readPreview() {
+    const { wacPlanPreview: preview } = (await chrome.storage?.local?.get('wacPlanPreview')) || {};
+    return preview?.blocks?.length ? preview : null;
+  }
+  async function loadLocal() {
+    if (!alive()) return scheduleLocal();
+    let saved = [];
+    let preview = null;
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: 'GET_CONTENT_STATE' });
+      if (reply?.ok) saved = reply.data.localBlocks || [];
+      preview = await readPreview();
+    } catch {
+      saved = [];
+    }
+    localBlocks = [
+      ...saved,
+      ...(preview?.blocks || []).map((block, index) => ({
+        ...block,
+        id: `proposed-${index}`,
+        index,
+        title: preview.title,
+        proposed: true,
+      })),
+    ];
+    scheduleLocal();
+  }
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && (changes.wacState || 'wacPlanPreview' in changes)) loadLocal();
+  });
+
+  // Drag a local plan marker to another time on the Calendar page.
+  let markerDrag = null;
+  function columnAt(x, y) {
+    for (const node of document.elementsFromPoint?.(x, y) || []) {
+      if (node.classList?.contains('wac-calendar-marker')) continue;
+      const column = node.closest?.(columnSelector);
+      if (column) return column;
+    }
+    return null;
+  }
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      const marker = event.target.closest?.('.wac-calendar-local');
+      if (!marker || event.button !== 0 || !alive()) return;
+      const id = [...localMarkers].find(([, item]) => item === marker)?.[0];
+      const block = localBlocks.find((item) => item.id === id);
+      if (!block) return;
+      event.preventDefault();
+      event.stopPropagation();
+      markerDrag = {
+        block,
+        marker,
+        startX: event.clientX,
+        startY: event.clientY,
+        grabOffset: event.clientY - marker.getBoundingClientRect().top,
+        duration: (Date.parse(block.end) - Date.parse(block.start)) / minute,
+        slot: null,
+        moved: false,
+      };
+      marker.setPointerCapture?.(event.pointerId);
+    },
+    true,
+  );
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      if (!markerDrag) return;
+      event.preventDefault();
+      if (
+        !markerDrag.moved &&
+        Math.hypot(event.clientX - markerDrag.startX, event.clientY - markerDrag.startY) < 4
+      )
+        return;
+      markerDrag.moved = true;
+      markerDrag.marker.classList.add('wac-calendar-dragging');
+      const column = columnAt(event.clientX, event.clientY);
+      const slot =
+        column && slotAt({ target: column, clientY: event.clientY - markerDrag.grabOffset });
+      markerDrag.slot = slot;
+      if (!slot) {
+        clearHover();
+        return;
+      }
+      hover ||= addMarker('wac-calendar-hover');
+      hover.textContent = `${timeLabel.format(slot.wall)} – ${timeLabel.format(slot.wall.getTime() + markerDrag.duration * minute)}`;
+      position(hover, slot, markerDrag.duration);
+    },
+    true,
+  );
+  async function finishMarkerDrag(cancelled) {
+    const drag = markerDrag;
+    markerDrag = null;
+    if (!drag) return;
+    drag.marker.classList.remove('wac-calendar-dragging');
+    clearHover();
+    if (cancelled || !drag.moved) return;
+    if (!drag.slot) {
+      announce('Drop the work block on a time in Google Calendar’s week view.', true);
+      return;
+    }
+    try {
+      if (drag.block.proposed) {
+        // A proposed block only changes time; WAC checks it before saving.
+        const preview = await readPreview();
+        if (!preview?.blocks?.[drag.block.index])
+          throw new Error('Find time is closed. Open it again in WAC.');
+        const blocks = preview.blocks.map((block, i) =>
+          i === drag.block.index
+            ? {
+                start: drag.slot.start.toISOString(),
+                end: new Date(drag.slot.start.getTime() + drag.duration * minute).toISOString(),
+                manual: true,
+              }
+            : block,
+        );
+        await chrome.storage.local.set({ wacPlanPreview: { ...preview, blocks } });
+        await loadLocal();
+        announce(
+          `Proposed block moved to ${timeLabel.format(drag.slot.wall)}. Save in WAC when ready.`,
+        );
+        return;
+      }
+      announce(`Checking ${timeLabel.format(drag.slot.wall)}…`);
+      const reply = await chrome.runtime.sendMessage({
+        type: 'MOVE_BLOCK',
+        id: drag.block.id,
+        start: drag.slot.start.toISOString(),
+      });
+      if (!reply?.ok) throw new Error(reply?.error || 'The work block could not be moved.');
+      await loadLocal();
+      announce(
+        `Local plan moved to ${timeLabel.format(drag.slot.wall)}. Publish from WAC when ready.`,
+      );
+    } catch (error) {
+      announce(
+        /context invalidated|receiving end does not exist/i.test(error.message)
+          ? 'WAC was just updated. Refresh this Google Calendar tab, then drag the block again.'
+          : error.message,
+        true,
+      );
+    }
+  }
+  document.addEventListener('pointerup', () => finishMarkerDrag(false), true);
+  document.addEventListener('pointercancel', () => finishMarkerDrag(true), true);
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Escape' && markerDrag) finishMarkerDrag(true);
+    },
+    true,
+  );
+  // Week changes and Google's own re-renders replace the grid; redraw after them.
+  if (globalThis.MutationObserver && document.body)
+    new MutationObserver((records) => {
+      if (
+        records.some(
+          (record) =>
+            !record.target.closest?.('.wac-calendar-marker, #wac-calendar-status') &&
+            ![...record.addedNodes, ...record.removedNodes].every((node) =>
+              node.classList?.contains('wac-calendar-marker'),
+            ),
+        )
+      )
+        scheduleLocal();
+    }).observe(document.body, { childList: true, subtree: true });
+  loadLocal();
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;

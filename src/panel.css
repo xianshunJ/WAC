@@ -2387,3 +2387,83 @@ dialog .button {
   margin-top: 6px;
   font-size: 12px;
 }
+
+/* Plan list fades while a new split is being placed */
+.proposal-list {
+  transition: opacity 0.15s;
+}
+.proposal-list.updating {
+  opacity: 0.45;
+}
+#plan-description {
+  font-size: 13px;
+  margin: -8px 0 12px;
+}
+
+/* Find time: editable blocks and a running total */
+#plan-dialog .proposal-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.block-minutes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.block-minutes input {
+  width: 64px;
+  padding: 6px 8px;
+  text-align: right;
+  font-size: 14px;
+}
+.remove-plan-block {
+  font-size: 18px;
+  width: 30px;
+  height: 30px;
+  color: #9aa28f;
+}
+.remove-plan-block:hover {
+  color: #ad6755;
+}
+.plan-tally {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+#plan-total {
+  font-weight: 600;
+  color: var(--ink);
+}
+#plan-total.over {
+  color: #a1673f;
+}
+#plan-total.under {
+  color: #6c7a63;
+}
+#plan-total.even {
+  color: #2f6b4b;
+}
+#plan-dialog .split-controls > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  margin-bottom: 10px;
+}
+.proposal-item strong {
+  font-size: 14px;
+}
+.proposal-item p {
+  font-size: 13px;
+}
+.proposal-item > span {
+  font-size: 13px;
+}

@@ -312,3 +312,37 @@ test('switching Google accounts returns published blocks to the local plan', asy
   assert.equal(next.google.movedBlocks, 1);
   assert.equal(next.blocks[0].googleEventId, undefined);
 });
+
+test('a proposed block dropped on Calendar is saved at that exact time', async () => {
+  const { run, read } = fixture();
+  const taskId = read().tasks[0].id;
+  const start = '2026-10-29T09:00:00';
+  const state = await run({
+    type: 'ADD_BLOCK',
+    id: '11111111-2222-4333-8444-555555555555',
+    taskId,
+    minutes: 50,
+    start,
+  });
+  const block = state.blocks.find((b) => b.id === '11111111-2222-4333-8444-555555555555');
+  assert.equal(block.start, new Date(start).toISOString());
+  assert.equal((Date.parse(block.end) - Date.parse(block.start)) / 60000, 50);
+  await assert.rejects(
+    run({ type: 'ADD_BLOCK', taskId, minutes: 50, start: '2026-10-29T09:20:00' }),
+    /already taken/,
+  );
+});
+
+test('an edited proposal is checked without being saved', async () => {
+  const { run, read } = fixture();
+  const id = read().tasks[0].id;
+  const ok = [
+    { start: '2026-10-29T09:00:00', end: '2026-10-29T10:00:00' },
+    { start: '2026-10-29T11:00:00', end: '2026-10-29T11:30:00' },
+  ];
+  assert.deepEqual(await run({ type: 'CHECK_PLAN', id, blocks: ok }), { ok: true });
+  assert.equal(read().blocks.length, 0);
+  // Making the first block longer, with its start kept, now runs into the second.
+  const clash = [{ ...ok[0], end: '2026-10-29T11:10:00' }, ok[1]];
+  await assert.rejects(run({ type: 'CHECK_PLAN', id, blocks: clash }), /already taken/);
+});

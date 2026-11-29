@@ -135,7 +135,7 @@ test('rejects stale plans, over-allocation, outside-hours work and gaps', () => 
   );
   assert.throws(
     () => validatePlan({ ...t, estimateMinutes: 30 }, result.blocks, [], [], settings, now),
-    /estimate changed/,
+    /more than 1h/,
   );
   assert.throws(() =>
     validatePlan(

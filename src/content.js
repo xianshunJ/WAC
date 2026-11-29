@@ -1,4 +1,6 @@
 (() => {
+  if (window.__wacCalendarContent) return;
+  window.__wacCalendarContent = true;
   let index = { tasks: [], blocks: [], visualMode: 'off' };
   let timer;
   let alive = true;
@@ -77,6 +79,13 @@
     });
   }
   const schedule = () => {
+    // An extension reload orphans this copy; a fresh one takes over the page.
+    if (!globalThis.chrome?.runtime?.id) {
+      alive = false;
+      observer.disconnect();
+      clearTimeout(timer);
+      return;
+    }
     clearTimeout(timer);
     timer = setTimeout(() => {
       paint();

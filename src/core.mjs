@@ -265,6 +265,11 @@ export const plannedMinutes = (taskId, blocks) =>
 export const overlaps = (a, b, gap = 0) =>
   new Date(a.start).getTime() < new Date(b.end).getTime() + gap * 60000 &&
   new Date(a.end).getTime() + gap * 60000 > new Date(b.start).getTime();
+// A plan may run a little over the estimate when the person wants more room:
+// up to 25% of what is left, or 30 minutes, whichever is larger.
+export function planAllowance(remaining) {
+  return remaining + Math.max(30, Math.round(remaining * 0.25));
+}
 export function normalizePlanOptions(input = {}, settings, remaining) {
   const blockMinutes = Number(input.blockMinutes ?? settings.blockMinutes);
   if (!Number.isInteger(blockMinutes) || blockMinutes < 5 || blockMinutes > 240)
@@ -276,8 +281,10 @@ export function normalizePlanOptions(input = {}, settings, remaining) {
     custom.some((n) => !Number.isInteger(n) || n < 5 || n > 240)
   )
     throw new Error('Custom blocks must be whole minutes, each between 5 and 240.');
-  if (custom.reduce((a, b) => a + b, 0) > remaining)
-    throw new Error('Your custom blocks add up to more than the remaining task time.');
+  if (custom.reduce((a, b) => a + b, 0) > planAllowance(remaining))
+    throw new Error(
+      `Your blocks add up to more than ${planAllowance(remaining)} minutes, the most this assignment can take.`,
+    );
   return { blockMinutes, customDurations: [...custom] };
 }
 export function requestedDurations(remaining, options) {
@@ -352,7 +359,16 @@ export function planTask(task, blocks, busy, settings, now = new Date(), inputOp
     if (next >= lengths.length) break;
     placeOn(day, false);
   }
-  return { blocks: proposal, unscheduledMinutes: remaining, requestedMinutes, options };
+  const asked = lengths.reduce((n, m) => n + m, 0);
+  const placedMinutes = proposal.reduce((n, b) => n + blockDuration(b), 0);
+  return {
+    blocks: proposal,
+    unscheduledMinutes: Math.max(0, remaining),
+    // Blocks that were asked for but found no open time before the deadline.
+    unplacedMinutes: Math.max(0, asked - placedMinutes),
+    requestedMinutes,
+    options,
+  };
 }
 export function validatePlan(task, proposal, blocks, busy, settings, now = new Date()) {
   if (!Array.isArray(proposal) || !proposal.length || proposal.length > 480)
@@ -368,13 +384,16 @@ export function validatePlan(task, proposal, blocks, busy, settings, now = new D
       throw new Error('A work block must fit your block length setting.');
     if (start < now || end > new Date(task.due) || end <= start)
       throw new Error('Work blocks must be in the future and before the deadline.');
+    if (dayKey(start) !== dayKey(end))
+      throw new Error('A work block must end on the day it starts.');
+    // Work hours and weekends guide automatic planning. A block the person
+    // placed by hand may sit outside them.
     if (
-      dayKey(start) !== dayKey(end) ||
-      start < atHour(start, settings.workStart) ||
-      end > atHour(start, settings.workEnd)
+      !raw.manual &&
+      (start < atHour(start, settings.workStart) || end > atHour(start, settings.workEnd))
     )
       throw new Error('Keep work blocks inside your work hours.');
-    if (!settings.weekends && [0, 6].includes(start.getDay()))
+    if (!raw.manual && !settings.weekends && [0, 6].includes(start.getDay()))
       throw new Error('Weekend planning is turned off.');
     if (
       [...blocks, ...busy, ...accepted].some((b) => overlaps(candidate, b, settings.breakMinutes))
@@ -387,8 +406,13 @@ export function validatePlan(task, proposal, blocks, busy, settings, now = new D
     total += duration;
     accepted.push(candidate);
   }
-  if (total > task.estimateMinutes - plannedMinutes(task.id, blocks))
-    throw new Error('Your estimate changed. Generate a new plan.');
+  const allowed = planAllowance(
+    Math.max(0, task.estimateMinutes - plannedMinutes(task.id, blocks)),
+  );
+  if (total > allowed)
+    throw new Error(
+      `These blocks add up to more than ${formatMinutes(allowed)}, the most this assignment can take.`,
+    );
   return accepted;
 }
 export function collisionDays(tasks, dailyLimit) {
@@ -415,10 +439,12 @@ export function relocateBlock(block, startIso, task, blocks, busy, settings, now
   const duration = blockDuration(block);
   const start = new Date(startIso);
   if (!Number.isFinite(start.getTime())) throw new Error('Choose a valid time.');
+  // Moving a block is always a hand placement.
   const candidate = {
     taskId: task.id,
     start: start.toISOString(),
     end: new Date(start.getTime() + duration * 60000).toISOString(),
+    manual: true,
   };
   const others = blocks.filter((item) => item.id !== block.id);
   const accepted = validatePlan(

@@ -57,7 +57,13 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.task-card').length === 5);
   assert.equal(await page.locator('.task-card img').count(), 0);
   const taskCard = page.locator('.task-card').filter({ hasText: 'User test' });
-  await taskCard.getByRole('button', { name: /high effort:/ }).click();
+  // The effort badge on the card opens Low / Medium / High.
+  await taskCard.locator('.effort-badge').click();
+  await page
+    .locator('#event-popover')
+    .getByRole('button', { name: /high effort:/ })
+    .click();
+  await page.locator('#close-popover').click();
   await page.waitForFunction(() =>
     [...document.querySelectorAll('.task-card')]
       .find((c) => c.textContent.includes('User test'))
@@ -68,7 +74,7 @@ try {
   await taskCard.getByRole('button', { name: 'Find time ↗', exact: true }).click();
   await page.waitForSelector('#plan-dialog[open]');
   assert.equal(await page.locator('.proposal-item').count(), 2);
-  await page.getByRole('button', { name: 'Save local plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForSelector('#plan-dialog[open]', { state: 'hidden' });
   await page.waitForFunction(() => document.querySelectorAll('#plan-list .plan-item').length === 2);
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('wac-preview-v1')));
@@ -111,7 +117,7 @@ try {
       .getByRole('button', { name: 'Find time ↗', exact: true })
       .click();
     await page.waitForSelector('#plan-dialog[open]');
-    await page.getByRole('button', { name: 'Save local plan', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.waitForSelector('#plan-dialog[open]', { state: 'hidden' });
     await page.getByRole('tab', { name: /Assignments/ }).click();
   }
@@ -157,7 +163,7 @@ try {
     };
     window.styleListeners = [];
     window.chrome = {
-      runtime: { sendMessage: async () => ({ ok: true, data: window.wacIndex }) },
+      runtime: { id: 'wac', sendMessage: async () => ({ ok: true, data: window.wacIndex }) },
       storage: { onChanged: { addListener: (fn) => window.styleListeners.push(fn) } },
     };
   });
@@ -230,7 +236,7 @@ try {
     .getByRole('button', { name: 'Find time ↗', exact: true })
     .click();
   await page.waitForSelector('#plan-dialog[open]');
-  await page.getByRole('button', { name: 'Save local plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForSelector('#plan-dialog[open]', { state: 'hidden' });
   assert.ok(
     (await page.evaluate(() => chrome.storage.local.get('wacState'))).wacState.blocks.length > 0,

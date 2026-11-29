@@ -153,26 +153,48 @@ try {
     () => document.querySelectorAll('#proposal-list .proposal-item').length === 5,
   );
   assert.equal(await page.locator('#plan-block-length').inputValue(), '25');
-  await page.locator('#split-mode').selectOption('custom');
-  await page.locator('#custom-block-lengths').fill('90,90');
-  assert.equal(await page.locator('#save-plan').isDisabled(), true);
-  await page.getByRole('button', { name: 'Update plan', exact: true }).click();
+  // Edit block minutes in place: each block keeps its start, and the total updates.
+  const minutes = (index) => page.locator(`#proposal-list input[data-plan-index="${index}"]`);
+  const durations = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('#proposal-list input[data-plan-index]')]
+        .sort((a, b) => a.dataset.planIndex - b.dataset.planIndex)
+        .map((input) => Number(input.value)),
+    );
+  const startOf = (index) =>
+    page
+      .locator(`#proposal-list [data-plan-row="${index}"] p`)
+      .textContent()
+      .then((text) => text.split('–')[0].trim());
+  const firstStart = await startOf(0);
+  await minutes(0).fill('240');
   await page.waitForSelector('#plan-error:not([hidden])');
-  assert.match(await page.locator('#plan-error').textContent(), /more than/);
-  await page.locator('#custom-block-lengths').fill('25, 45, 50');
-  await page.getByRole('button', { name: 'Update plan', exact: true }).click();
+  assert.equal(await page.locator('#save-plan').isDisabled(), true);
+  assert.equal(await startOf(0), firstStart, 'editing minutes keeps the start time');
+  await minutes(0).fill('25');
   await page.waitForFunction(
     () =>
-      document.querySelectorAll('#proposal-list .proposal-item').length === 3 &&
+      document.querySelector('#plan-error').hidden &&
       !document.querySelector('#save-plan').disabled,
   );
-  assert.deepEqual(await page.locator('#proposal-list .proposal-item>span').allTextContents(), [
-    '25m',
-    '45m',
-    '50m',
-  ]);
+  await page.locator('#proposal-list .remove-plan-block[data-plan-index="4"]').click();
+  await page.locator('#proposal-list .remove-plan-block[data-plan-index="3"]').click();
+  await page.waitForFunction(
+    () => document.querySelectorAll('#proposal-list .proposal-item').length === 3,
+  );
+  await minutes(1).fill('45');
+  await page.waitForFunction(() =>
+    document.querySelector('#plan-total').textContent.startsWith('1h 35m'),
+  );
+  await minutes(2).fill('50');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#plan-total').textContent === '2h planned · matches your estimate' &&
+      !document.querySelector('#save-plan').disabled,
+  );
+  assert.deepEqual(await durations(), [25, 45, 50]);
   await page.screenshot({ path: `${artifactDir}/task-splitting-preview.png` });
-  await page.getByRole('button', { name: 'Save local plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForSelector('#plan-dialog[open]', { state: 'hidden' });
   const saved = (await page.evaluate(() => chrome.storage.local.get('wacState'))).wacState;
   const task = saved.tasks.find((t) => t.title === 'Source comparison');

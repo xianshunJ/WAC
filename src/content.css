@@ -159,3 +159,32 @@
   cursor: pointer;
   color: inherit;
 }
+
+/* Unpublished WAC blocks stay on the week until published */
+.wac-calendar-local {
+  border: 2px dashed #246752;
+  background: #e8f5efe6;
+  z-index: 2147483644;
+}
+.wac-calendar-local {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.wac-calendar-local:hover {
+  background: #d4eee3f2;
+}
+.wac-calendar-local.wac-calendar-dragging {
+  cursor: grabbing;
+  opacity: 0.45;
+}
+
+/* Find time proposals: shown before saving */
+.wac-calendar-local.wac-calendar-proposal {
+  border: 2px dotted #7060d0;
+  background: #f0edfbe6;
+  color: #3f3480;
+}
+.wac-calendar-local.wac-calendar-proposal:hover {
+  background: #e6e1f8f2;
+}

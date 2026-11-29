@@ -71,6 +71,15 @@ export function createController({ load, save, google = null, now = () => new Da
               googleEventId,
               googleSummary,
             })),
+          // Unpublished blocks are drawn on the Calendar page until they are published.
+          localBlocks: state.blocks
+            .filter((b) => !b.googleEventId)
+            .map(({ id, taskId, start, end }) => ({
+              id,
+              start,
+              end,
+              title: state.tasks.find((t) => t.id === taskId)?.title || 'Work block',
+            })),
           visualMode: state.settings.visualMode,
           account: state.google.connected ? state.google.account || null : null,
         };
@@ -145,10 +154,19 @@ export function createController({ load, save, google = null, now = () => new Da
       case 'PLAN': {
         const task = find(message.id);
         if (task.completed) throw new Error('This task is already complete.');
+        // Blocks already proposed in the dialog stay where they are when one is added.
+        const held = Array.isArray(message.held) ? message.held.slice(0, 480) : [];
+        const heldBlocks = held.map((b) => {
+          const start = new Date(b.start);
+          const end = new Date(b.end);
+          if (!Number.isFinite(start.getTime()) || !(end > start))
+            throw new Error('Invalid work block.');
+          return { taskId: task.id, start: start.toISOString(), end: end.toISOString() };
+        });
         return {
           ...planTask(
             task,
-            state.blocks,
+            [...state.blocks, ...heldBlocks],
             await fetchBusy(),
             state.settings,
             now(),
@@ -157,6 +175,63 @@ export function createController({ load, save, google = null, now = () => new Da
           taskId: task.id,
           realCalendar: state.google.connected,
         };
+      }
+      case 'CHECK_PLAN': {
+        // Validate an edited proposal without saving or moving anything.
+        const task = find(message.id);
+        const proposed = Array.isArray(message.blocks) ? message.blocks : [];
+        const longest = Math.max(
+          state.settings.blockMinutes,
+          ...proposed.map((b) => (Date.parse(b.end) - Date.parse(b.start)) / 60000),
+        );
+        validatePlan(
+          task,
+          proposed,
+          state.blocks,
+          await fetchBusy(),
+          {
+            ...state.settings,
+            blockMinutes: Math.min(240, longest),
+          },
+          now(),
+        );
+        return { ok: true };
+      }
+      case 'ADD_BLOCK': {
+        // One proposed block dropped on a specific time in Google Calendar.
+        const task = find(message.taskId);
+        if (task.completed) throw new Error('This task is already complete.');
+        const minutes = Number(message.minutes);
+        if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240)
+          throw new Error('Choose a block between 5 and 240 minutes.');
+        const start = new Date(message.start);
+        if (!Number.isFinite(start.getTime())) throw new Error('Choose a valid time.');
+        const candidate = {
+          taskId: task.id,
+          start: start.toISOString(),
+          end: new Date(start.getTime() + minutes * 60000).toISOString(),
+        };
+        const margin = state.settings.breakMinutes * 60000;
+        const busy = state.google.connected
+          ? await google.busy(
+              new Date(start.getTime() - margin).toISOString(),
+              new Date(Date.parse(candidate.end) + margin).toISOString(),
+            )
+          : demoBusy(start);
+        const [accepted] = validatePlan(
+          task,
+          [candidate],
+          state.blocks,
+          busy,
+          { ...state.settings, blockMinutes: Math.max(state.settings.blockMinutes, minutes) },
+          now(),
+        );
+        state.blocks.push({
+          ...accepted,
+          id: typeof message.id === 'string' && message.id ? message.id : uid(),
+          createdAt: now().toISOString(),
+        });
+        return commit();
       }
       case 'SAVE_PLAN': {
         const task = find(message.id);

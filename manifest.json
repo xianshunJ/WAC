@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "description": "See the effort behind your deadlines. Estimate assignments with optional AI, plan work blocks, and connect Google Calendar.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "sidePanel", "identity"],
+  "permissions": ["storage", "sidePanel", "identity", "scripting"],
   "host_permissions": [
     "https://www.googleapis.com/*",
     "https://calendar.google.com/*",

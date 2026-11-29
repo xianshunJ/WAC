@@ -156,7 +156,7 @@ function renderTask(task) {
   const hasPublished = state.blocks.some((b) => b.taskId === task.id && b.googleEventId);
   return `<article class="task-card ${task.completed ? 'completed' : ''}" style="--course-color:${escape(task.color)}">
     <div class="task-top"><span class="course-label">${escape(task.course)}</span><span class="task-top-right">${dueText(task)}<button class="task-delete" data-action="delete" data-id="${task.id}" title="${hasPublished ? 'Delete published events in Calendar and refresh first' : 'Remove assignment'}" aria-label="Remove ${escape(task.title)}">×</button></span></div>
-    <div class="task-heading"><button class="complete-button" data-action="complete" data-id="${task.id}" aria-pressed="${task.completed}" aria-label="${task.completed ? 'Mark incomplete' : 'Complete'}: ${escape(task.title)}">${task.completed ? '<span>✓</span>' : ''}</button><h3><button type="button" class="task-open" data-action="edit" data-id="${task.id}" title="Open details" aria-label="Open ${escape(task.title)}">${escape(task.title)}</button></h3><button type="button" class="effort-badge ${task.effort}" data-action="inspect" data-id="${task.id}" aria-haspopup="dialog" title="Change effort" aria-label="${tierLabel(task.effort)} effort. Change effort for ${escape(task.title)}">${tierTag(task.effort)} ${tierLabel(task.effort)} <span aria-hidden="true">▾</span></button></div>
+    <div class="task-heading"><button class="complete-button" data-action="complete" data-id="${task.id}" aria-pressed="${task.completed}" aria-label="${task.completed ? 'Mark incomplete' : 'Complete'}: ${escape(task.title)}">${task.completed ? '<span>✓</span>' : ''}</button><h3><button type="button" class="task-open" data-action="edit" data-id="${task.id}" title="Open details" aria-label="Open ${escape(task.title)}">${escape(task.title)}</button></h3>${mode !== 'off' ? `<button type="button" class="effort-badge ${task.effort}" data-action="inspect" data-id="${task.id}" aria-haspopup="dialog" title="Change effort" aria-label="${tierLabel(task.effort)} effort. Change effort for ${escape(task.title)}">${tierTag(task.effort)} ${tierLabel(task.effort)} <span aria-hidden="true">▾</span></button>` : ''}</div>
     ${task.analysis ? `<p class="task-analysis-note">${task.analysis.provider === 'demo' ? 'Demo draft · no AI call' : `${task.analysis.provider === 'connected' ? `✳ ${escape(task.analysis.model || 'AI')} · ` : ''}Complexity: ${escape(task.analysis.complexity)}`} · ${formatMinutes(task.analysis.estimate.lowMinutes)}–${formatMinutes(task.analysis.estimate.highMinutes)}</p>` : ''}
     ${task.attachment ? `<p class="task-attachment">📎 ${escape(task.attachment.name)}</p>` : ''}
     ${planned ? `<div class="progress-track" aria-label="${Math.min(100, Math.round((planned / task.estimateMinutes) * 100))}% planned"><span style="width:${Math.min(100, (planned / task.estimateMinutes) * 100)}%"></span></div>` : ''}
@@ -572,8 +572,6 @@ async function showPlan(id, button) {
   proposal = null;
   const task = state.tasks.find((t) => t.id === id);
   $('#plan-title').textContent = task.title;
-  $('#split-mode').value = 'uniform';
-  $('#custom-block-lengths').value = '';
   $('#plan-block-length').value =
     task.blockMinutes || task.analysis?.suggestedBlockMinutes || state.settings.blockMinutes;
   $('#proposal-list').innerHTML = '';
@@ -583,90 +581,128 @@ async function showPlan(id, button) {
   $('#plan-dialog').showModal();
   await refreshProposal(button);
 }
+// Find time: the focus length builds a plan; each block can then be edited in
+// place. Changing a block's minutes keeps its start and moves only its end.
 function planOptions() {
-  const custom = $('#split-mode').value === 'custom' ? $('#custom-block-lengths').value.trim() : '';
-  if ($('#split-mode').value === 'custom' && !custom)
-    throw new Error('Enter your block lengths, separated by commas.');
-  const customDurations = custom ? custom.split(/[,;\s]+/).map(Number) : [];
-  if (customDurations.some((n) => !Number.isInteger(n) || n < 5 || n > 240))
-    throw new Error('Each custom block must be a whole number between 5 and 240 minutes.');
+  const blockMinutes = Number($('#plan-block-length').value);
+  if (!Number.isInteger(blockMinutes) || blockMinutes < 5 || blockMinutes > 240)
+    throw new Error('Choose a focus-block length between 5 and 240 minutes.');
+  return { blockMinutes, customDurations: [] };
+}
+// Options that describe the edited proposal exactly, for saving.
+function proposalOptions() {
+  const durations = proposal.blocks.map(blockDuration);
   return {
-    blockMinutes: customDurations.length
-      ? Math.max(...customDurations)
-      : Number($('#plan-block-length').value),
-    customDurations,
+    blockMinutes: Math.max(Number($('#plan-block-length').value) || 5, ...durations),
+    customDurations: durations,
   };
 }
 function updateSplitControls(invalidate = true) {
-  const custom = $('#split-mode').value === 'custom';
-  $('#custom-lengths-label').hidden = !custom;
-  $('#uniform-length-label').hidden = custom;
-  $('#block-presets').hidden = custom;
   for (const button of document.querySelectorAll('[data-minutes]'))
     button.setAttribute(
       'aria-pressed',
       Number(button.dataset.minutes) === Number($('#plan-block-length').value),
     );
-  const task = state.tasks.find((t) => t.id === planningTaskId);
-  const remaining = task
-    ? Math.max(0, task.estimateMinutes - plannedMinutes(task.id, state.blocks))
-    : 0;
-  const sum = custom
-    ? $('#custom-block-lengths')
-        .value.trim()
-        .split(/[,;\s]+/)
-        .filter(Boolean)
-        .map(Number)
-        .reduce((n, v) => n + v, 0)
-    : 0;
-  $('#split-summary').textContent = custom
-    ? `${formatMinutes(remaining)} to plan. Your blocks total ${Number.isFinite(sum) ? formatMinutes(sum) : '—'}.${invalidate ? ' Click Update plan to apply these lengths.' : ''}`
-    : `Planning ${formatMinutes(remaining)}. The last block may be shorter so the total matches the estimate.${invalidate ? ' Click Update plan to apply this length.' : ''}`;
   if (invalidate) {
     proposal = null;
     $('#save-plan').disabled = true;
   }
 }
-async function refreshProposal(button) {
+function renderPlanTotal() {
+  const total = $('#plan-total');
+  if (!proposal) {
+    total.textContent = '';
+    return;
+  }
+  const planned = proposal.blocks.reduce((n, b) => n + blockDuration(b), 0);
+  const target = proposal.requestedMinutes;
+  const diff = planned - target;
+  total.className = Math.abs(diff) < 5 ? 'even' : diff > 0 ? 'over' : 'under';
+  total.textContent = !target
+    ? `${formatMinutes(planned)} planned`
+    : Math.abs(diff) < 5
+      ? `${formatMinutes(planned)} planned · matches your estimate`
+      : `${formatMinutes(planned)} of ${formatMinutes(target)} · ${formatMinutes(Math.abs(diff))} ${diff > 0 ? 'over' : 'left'}`;
+}
+function renderProposal() {
+  // Rows show in time order; each keeps its index in proposal.blocks.
+  const editing = document.activeElement?.dataset?.planIndex;
+  $('#proposal-list').innerHTML = proposal.blocks
+    .map((b, index) => ({ b, index }))
+    .sort((x, y) => new Date(x.b.start) - new Date(y.b.start))
+    .map(
+      ({ b, index }) =>
+        `<div class="proposal-item"${isExtension ? ` draggable="true" title="Drag onto Google Calendar to place this block there"` : ''} data-plan-row="${index}"><div><strong>${escape(longDate(b.start))}</strong><p>${escape(timeLabel(b.start))} – ${escape(timeLabel(b.end))}</p></div><label class="block-minutes"><input type="number" min="5" max="240" step="5" value="${blockDuration(b)}" data-plan-index="${index}" aria-label="Minutes for the block on ${escape(longDate(b.start))}" /><span>min</span></label><button type="button" class="icon-button remove-plan-block" data-plan-index="${index}" aria-label="Remove the block on ${escape(longDate(b.start))}" title="Remove">×</button></div>`,
+    )
+    .join('');
+  if (editing != null) $(`#proposal-list input[data-plan-index="${editing}"]`)?.focus();
+  $('#plan-description').textContent = proposal.blocks.length
+    ? `${proposal.blocks.length} block${proposal.blocks.length === 1 ? '' : 's'} · ${proposal.realCalendar ? 'fits your Google Calendar' : 'demo week'}${isExtension ? ' · shown on Google Calendar' : ''}`
+    : 'No blocks yet. Choose a focus length or add one.';
+  renderPlanTotal();
+  $('#save-plan').disabled = !proposal.blocks.length || $('#plan-error').hidden === false;
+  publishPreview();
+}
+// Check an edited proposal against the calendar without moving anything.
+let planCheck = 0;
+async function checkProposal() {
+  if (!proposal?.blocks.length) return;
+  const run = ++planCheck;
+  $('#save-plan').disabled = true;
+  try {
+    await send('CHECK_PLAN', { id: proposal.taskId, blocks: proposal.blocks });
+    if (run !== planCheck) return;
+    $('#plan-error').hidden = true;
+  } catch (error) {
+    if (run !== planCheck) return;
+    $('#plan-error').textContent = error.message;
+    $('#plan-error').hidden = false;
+  }
+  $('#save-plan').disabled = !proposal.blocks.length || !$('#plan-error').hidden;
+}
+async function refreshProposal(button, held = null) {
   const id = planningTaskId;
   await work(
     button,
     async () => {
-      const options = planOptions();
-      const fingerprint = JSON.stringify(options);
+      const options = held
+        ? { blockMinutes: Number($('#plan-block-length').value), customDurations: [held.minutes] }
+        : planOptions();
+      const fingerprint = JSON.stringify(options) + (held ? held.stamp : '');
       $('#save-plan').disabled = true;
       $('#plan-error').hidden = true;
-      $('#plan-description').textContent = 'Finding available times for your chosen block lengths…';
-      const result = await send('PLAN', { id, options });
+      $('#plan-description').textContent = 'Finding times…';
+      $('#proposal-list').classList.add('updating');
+      const result = await send('PLAN', {
+        id,
+        options,
+        ...(held ? { held: proposal.blocks } : {}),
+      });
+      $('#proposal-list').classList.remove('updating');
       if (
         planningTaskId !== id ||
         !$('#plan-dialog').open ||
-        JSON.stringify(planOptions()) !== fingerprint
+        JSON.stringify(held ? options : planOptions()) + (held ? held.stamp : '') !== fingerprint
       )
         return;
-      proposal = result;
+      if (held) {
+        // Keep the existing blocks and add the newly found one.
+        if (!result.blocks.length) throw new Error('No open time left for another block.');
+        proposal = { ...proposal, blocks: [...proposal.blocks, ...result.blocks] };
+      } else proposal = { ...result, realCalendar: result.realCalendar };
       updateSplitControls(false);
-      $('#plan-description').textContent =
-        `${proposal.blocks.length} suggested work blocks. ${proposal.realCalendar ? 'Checked against your primary Google Calendar.' : 'Demo mode: checked against sample classes.'} Saving keeps this plan local.`;
-      $('#proposal-list').innerHTML = [...proposal.blocks]
-        .sort((a, b) => new Date(a.start) - new Date(b.start))
-        .map(
-          (b) =>
-            `<div class="proposal-item"><div><strong>${escape(longDate(b.start))}</strong><p>${escape(timeLabel(b.start))} – ${escape(timeLabel(b.end))}</p></div><span>${formatMinutes(blockDuration(b))}</span></div>`,
-        )
-        .join('');
-      $('#plan-warning').hidden = !proposal.unscheduledMinutes;
+      renderProposal();
+      $('#plan-warning').hidden = !proposal.unplacedMinutes || Boolean(held);
       $('#plan-warning').textContent =
-        `${formatMinutes(proposal.unscheduledMinutes)} remains unplanned. Your block choices, available times, daily limit, or deadline may leave part of this task unscheduled. You can save these blocks as a partial plan.`;
-      $('#save-plan').disabled = !proposal.blocks.length;
-      if (!proposal.requestedMinutes) {
+        `${formatMinutes(proposal.unplacedMinutes || 0)} didn't fit before the deadline. Try shorter blocks, or save what fits.`;
+      if (!proposal.requestedMinutes && !proposal.blocks.length) {
         $('#plan-warning').hidden = false;
         $('#plan-warning').textContent = 'This assignment is already fully planned.';
       }
-      $('#plan-error').hidden = true;
     },
     '#plan-error',
   );
+  $('#proposal-list').classList.remove('updating');
 }
 document.addEventListener(
   'click',
@@ -777,7 +813,7 @@ $('#save-plan').addEventListener('click', (event) =>
       await send('SAVE_PLAN', {
         id: proposal.taskId,
         blocks: proposal.blocks,
-        options: proposal.options,
+        options: proposalOptions(),
       });
       const latest = [...proposal.blocks].sort((a, b) => new Date(b.start) - new Date(a.start))[0];
       if (latest) week = weekStartFor(new Date(latest.start));
@@ -967,19 +1003,124 @@ $('#analyze-assignment').addEventListener('click', async (event) => {
     }
   }
 });
-$('#split-mode').addEventListener('change', () => updateSplitControls());
-$('#plan-block-length').addEventListener('input', () => updateSplitControls());
-$('#custom-block-lengths').addEventListener('input', () => updateSplitControls());
+// The focus length rebuilds the plan: presets at once, typing after a pause.
+let planRefreshTimer;
+function planWhenReady(delay) {
+  clearTimeout(planRefreshTimer);
+  updateSplitControls();
+  try {
+    planOptions();
+  } catch {
+    return; // Wait until the value is usable.
+  }
+  planRefreshTimer = setTimeout(() => refreshProposal(), delay);
+}
+$('#plan-block-length').addEventListener('input', () => planWhenReady(450));
 $('#block-presets').addEventListener('click', (event) => {
   const button = event.target.closest('[data-minutes]');
   if (!button) return;
   $('#plan-block-length').value = button.dataset.minutes;
-  updateSplitControls();
+  planWhenReady(0);
 });
-$('#update-plan').addEventListener('click', (event) => refreshProposal(event.currentTarget));
+// Editing minutes keeps the block's start time; only its end moves.
+let minutesTimer;
+$('#proposal-list').addEventListener('input', (event) => {
+  const input = event.target.closest('input[data-plan-index]');
+  if (!input || !proposal) return;
+  clearTimeout(minutesTimer);
+  minutesTimer = setTimeout(() => {
+    const minutes = Number(input.value);
+    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) {
+      $('#plan-error').textContent = 'Each block must be between 5 and 240 minutes.';
+      $('#plan-error').hidden = false;
+      $('#save-plan').disabled = true;
+      return;
+    }
+    const index = Number(input.dataset.planIndex);
+    const block = proposal.blocks[index];
+    proposal.blocks[index] = {
+      ...block,
+      end: new Date(Date.parse(block.start) + minutes * 60000).toISOString(),
+    };
+    renderProposal();
+    checkProposal();
+  }, 400);
+});
+$('#proposal-list').addEventListener('click', (event) => {
+  const remove = event.target.closest('.remove-plan-block');
+  if (!remove || !proposal) return;
+  proposal.blocks.splice(Number(remove.dataset.planIndex), 1);
+  $('#plan-error').hidden = true;
+  renderProposal();
+  checkProposal();
+});
+$('#add-plan-block').addEventListener('click', (event) => {
+  if (!proposal) return;
+  const minutes = Math.min(240, Math.max(5, Number($('#plan-block-length').value) || 45));
+  refreshProposal(event.currentTarget, { minutes, stamp: crypto.randomUUID() });
+});
+// Proposed blocks are shared with the Calendar page while Find time is open, so
+// they show there before saving. Either side may move one; the other follows.
+const PREVIEW_KEY = 'wacPlanPreview';
+let lastPreview = '';
+function publishPreview() {
+  if (!isExtension) return;
+  if (!proposal || !$('#plan-dialog').open) {
+    if (lastPreview) chrome.storage.local.remove(PREVIEW_KEY).catch(() => {});
+    lastPreview = '';
+    return;
+  }
+  const task = state.tasks.find((t) => t.id === proposal.taskId);
+  const value = {
+    taskId: proposal.taskId,
+    title: task?.title || 'Work block',
+    blocks: proposal.blocks.map(({ start, end, manual }) => ({ start, end, manual: !!manual })),
+  };
+  const text = JSON.stringify(value);
+  if (text === lastPreview) return;
+  lastPreview = text;
+  chrome.storage.local.set({ [PREVIEW_KEY]: value }).catch(() => {});
+}
+if (isExtension)
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes[PREVIEW_KEY]) return;
+    const next = changes[PREVIEW_KEY].newValue;
+    const text = JSON.stringify(next);
+    if (!next || text === lastPreview || !proposal || next.taskId !== proposal.taskId) return;
+    if (!Array.isArray(next.blocks) || next.blocks.length !== proposal.blocks.length) return;
+    lastPreview = text;
+    // A block was moved on the Calendar page: take its new time, keep the card.
+    proposal.blocks = proposal.blocks.map((block, i) => {
+      const moved = next.blocks[i];
+      return moved.start === block.start && moved.end === block.end
+        ? block
+        : { ...block, start: moved.start, end: moved.end, manual: true };
+    });
+    renderProposal();
+    checkProposal();
+  });
+// Drag a proposed card onto Google Calendar to choose its time there.
+$('#proposal-list').addEventListener('dragstart', (event) => {
+  const row = event.target.closest('[data-plan-row]');
+  if (!row || !proposal || !event.dataTransfer || !isExtension) return;
+  const index = Number(row.dataset.planRow);
+  const duration = blockDuration(proposal.blocks[index]);
+  const token = crypto.randomUUID();
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData(`${WORK_BLOCK_DRAG_TYPE}-${duration}`, token);
+  event.dataTransfer.setData('text/plain', `${WORK_BLOCK_DRAG_TEXT}${token}`);
+  const drag = { token, duration };
+  calendarDrag = { drag, delivered: notifyCalendarDrag(drag, true).catch(() => {}) };
+  publishPreview();
+  send('BEGIN_CALENDAR_DRAG', {
+    proposal: { taskId: proposal.taskId, index, minutes: duration },
+    token,
+  }).catch((error) => toast(error.message, true));
+});
 $('#plan-dialog').addEventListener('close', () => {
   planningTaskId = null;
   proposal = null;
+  publishPreview();
 });
 $('#settings-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1282,6 +1423,53 @@ function renderAnalyzeAction() {
     : 'Analysis sends your instructions, any attached PDF, and your learning profile to the analysis service. Review its suggestions before saving.';
   $('#analysis-connect').hidden = true;
 }
+// A real <select> works reliably in the side panel; a datalist filters itself
+// down to the typed text and its popup does not always open there.
+const OTHER_MODEL = '__other__';
+function modelFamily(id) {
+  const name = id.toLowerCase();
+  if (/claude|opus|sonnet|haiku/.test(name)) return 'Claude';
+  if (/gpt|o\d|openai/.test(name)) return 'OpenAI';
+  if (/gemini|gemma/.test(name)) return 'Gemini';
+  if (/llama|meta/.test(name)) return 'Llama';
+  return 'Other models';
+}
+function showModelChoices(models) {
+  const select = $('#ai-model-select');
+  const input = $('#ai-model');
+  if (!models.length) {
+    select.hidden = true;
+    select.innerHTML = '';
+    input.hidden = false;
+    return;
+  }
+  const groups = new Map();
+  for (const id of models) {
+    const family = modelFamily(id);
+    if (!groups.has(family)) groups.set(family, []);
+    groups.get(family).push(id);
+  }
+  select.innerHTML =
+    [...groups]
+      .map(
+        ([family, ids]) =>
+          `<optgroup label="${escape(family)}">${ids.map((id) => `<option value="${escape(id)}">${escape(id)}</option>`).join('')}</optgroup>`,
+      )
+      .join('') + `<option value="${OTHER_MODEL}">Other (type a model name)…</option>`;
+  const current = input.value;
+  select.value = models.includes(current) ? current : models[0];
+  input.value = select.value;
+  select.hidden = false;
+  input.hidden = true;
+}
+$('#ai-model-select').addEventListener('change', (event) => {
+  const other = event.target.value === OTHER_MODEL;
+  $('#ai-model').hidden = !other;
+  if (other) {
+    $('#ai-model').value = '';
+    $('#ai-model').focus();
+  } else $('#ai-model').value = event.target.value;
+});
 function applyAiPreset(preset, keepUrl = false) {
   const info = AI_PRESETS[preset] || AI_PRESETS.custom;
   if (!keepUrl) $('#ai-base-url').value = info.baseUrl;
@@ -1301,7 +1489,7 @@ function openAiDialog() {
   $('#ai-toggle-key').textContent = 'Show';
   $('#ai-toggle-key').setAttribute('aria-pressed', 'false');
   $('#ai-model').value = current.model;
-  $('#ai-model-list').innerHTML = '';
+  showModelChoices([]);
   $('#ai-test-status').textContent = aiConnection
     ? `Connected with key ${maskKey(aiConnection.apiKey)}.`
     : '';
@@ -1337,7 +1525,7 @@ $('#analysis-connect').addEventListener('click', openAiDialog);
 $('#ai-preset').addEventListener('change', (event) => {
   applyAiPreset(event.target.value);
   $('#ai-model').value = '';
-  $('#ai-model-list').innerHTML = '';
+  showModelChoices([]);
   $('#ai-test-status').textContent = '';
 });
 $('#ai-toggle-key').addEventListener('click', (event) => {
@@ -1357,10 +1545,8 @@ $('#ai-test').addEventListener('click', async (event) => {
     await ensureAiHostAccess(normalizeBaseUrl(value.baseUrl));
     const models = await listModels(value);
     if (generation !== aiTestGeneration) return;
-    $('#ai-model-list').innerHTML = models
-      .map((id) => `<option value="${escape(id)}"></option>`)
-      .join('');
     if (!models.includes($('#ai-model').value)) $('#ai-model').value = models[0];
+    showModelChoices(models);
     $('#ai-test-status').textContent =
       `Key works. ${models.length} model${models.length === 1 ? '' : 's'} available.`;
   } catch (error) {
