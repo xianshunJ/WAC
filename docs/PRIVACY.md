@@ -1,9 +1,9 @@
 # WAC Privacy Policy
 
-Effective date: October 28, 2026
+Effective date: November 29, 2026
 
 WAC (Workload Aware Calendar) is a university HCI course project that helps users estimate
-assignment effort and plan work blocks alongside Google Calendar. This policy describes the 0.1.x
+assignment effort and plan work blocks alongside Google Calendar. This policy describes the 0.2.x
 course prototype.
 
 ## Information WAC handles
@@ -21,15 +21,20 @@ course prototype.
   times for planning and synchronization, not for advertising or profiling.
 - **Authentication information:** Google OAuth access tokens obtained through Chrome Identity to
   authorize Calendar API requests. WAC does not request your Google password and does not save OAuth
-  tokens in its local task storage. Chrome manages its authentication token cache.
+  tokens in its local task storage. When you choose a Google account, the short-lived access token
+  is kept in session storage that clears when the browser closes, and the account's email address is
+  kept locally so WAC can renew access for the same account and warn when Google Calendar is open in
+  a different account. An API key you enter for an optional AI API is stored locally (see below).
 
 ## How information is used
 
 WAC uses this information to provide editable time estimates, display effort and workload, find
 available times, save local plans, and create work blocks on the user's primary Google Calendar
 after the user reviews and confirms publication. A content script on calendar.google.com matches
-WAC-created events for effort labels, patterns, and the badge override. It does not draw a page
-notice. An estimate change from the badge is saved in local task storage.
+WAC-created events for effort labels, patterns, and the badge override. It also draws WAC's own
+unpublished and proposed work blocks on the page so they can be dragged to a new time, and shows a
+notice when the Calendar page is signed in to a different Google account than WAC. These changes are
+saved in local extension storage; nothing is published until the user chooses Publish.
 
 The prototype does not include advertising, behavioral analytics, sale of user data,
 creditworthiness assessment, or lending decisions. Personal information is not used for purposes
@@ -81,8 +86,8 @@ unpublished work blocks in WAC. Uninstalling the extension removes its local ext
 Removing local data does not delete events already published to Google Calendar; those events must
 be managed in Google Calendar.
 
-Disconnecting Google through WAC clears WAC's connected-calendar cache and Chrome's cached
-authorization tokens for the extension. Users can also revoke WAC's access through their Google
+Disconnecting Google through WAC clears WAC's connected-calendar cache, revokes and clears its
+authorization token for the extension. Users can also revoke WAC's access through their Google
 Account's third-party connections settings. Google and the optional model provider apply their own
 retention policies to data processed by their services.
 
